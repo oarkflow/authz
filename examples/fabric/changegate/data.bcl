@@ -1,0 +1,187 @@
+# Facts. In production the people come from the identity provider and the change
+# records from the deploy pipeline; here they are loaded from BCL.
+
+subject "u:dana" {
+  type user
+  roles ["engineer"]
+  attrs {
+    team "payments"
+    status "active"
+  }
+}
+
+subject "u:eli" {
+  type user
+  roles ["engineer"]
+  attrs {
+    team "search"
+    status "active"
+  }
+}
+
+subject "u:farah" {
+  type user
+  roles ["sre"]
+  attrs {
+    team "platform"
+    status "active"
+  }
+}
+
+subject "u:gus" {
+  type user
+  roles ["sre"]
+  attrs {
+    team "platform"
+    status "active"
+  }
+}
+
+subject "u:hana" {
+  type user
+  roles ["engineer"]
+  attrs {
+    team "payments"
+    status "suspended"
+  }
+}
+
+# A small config change to an internal tool: low risk.
+resource "change:chg-20410" {
+  attrs {
+    service "wiki"
+    owner_team "payments"
+    environment "prod"
+    tier 3
+    lines_changed 12
+    touches_schema false
+    ticket "CHG-20410"
+    rollback_plan true
+  }
+}
+
+# A moderate change to a tier-2 service: medium risk (2 + 1 = 3).
+resource "change:chg-20411" {
+  attrs {
+    service "invoicing"
+    owner_team "payments"
+    environment "prod"
+    tier 2
+    lines_changed 230
+    touches_schema false
+    ticket "CHG-20411"
+    rollback_plan true
+  }
+}
+
+# A schema migration on the payments API: high risk (3 + 2 + 2 = 7).
+resource "change:chg-20412" {
+  attrs {
+    service "payments-api"
+    owner_team "payments"
+    environment "prod"
+    tier 1
+    lines_changed 640
+    touches_schema true
+    ticket "CHG-20412"
+    rollback_plan true
+  }
+}
+
+# A migration nobody has looked at yet: no approvals on file.
+resource "change:chg-20416" {
+  attrs {
+    service "payments-api"
+    owner_team "payments"
+    environment "prod"
+    tier 1
+    lines_changed 640
+    touches_schema true
+    ticket "CHG-20416"
+    rollback_plan true
+  }
+}
+
+# Same kind of change, but the ticket is not a real change ticket.
+resource "change:chg-bad" {
+  attrs {
+    service "wiki"
+    owner_team "payments"
+    environment "prod"
+    tier 3
+    lines_changed 5
+    touches_schema false
+    ticket "ASAP"
+    rollback_plan true
+  }
+}
+
+# No rollback plan.
+resource "change:chg-20413" {
+  attrs {
+    service "wiki"
+    owner_team "payments"
+    environment "prod"
+    tier 3
+    lines_changed 5
+    touches_schema false
+    ticket "CHG-20413"
+    rollback_plan false
+  }
+}
+
+# Staging: the freeze does not apply.
+resource "change:chg-20414" {
+  attrs {
+    service "wiki"
+    owner_team "payments"
+    environment "staging"
+    tier 3
+    lines_changed 30
+    touches_schema false
+    ticket "CHG-20414"
+    rollback_plan true
+  }
+}
+
+# The high-risk change has one SRE approval so far.
+approval "ap-1" {
+  requester "u:dana"
+  action "deploy"
+  resource "change:chg-20412"
+  approver "u:farah"
+  role "sre"
+  granted 2026-12-07T13:40:00Z
+}
+
+# A second change, fully approved by two SREs.
+resource "change:chg-20415" {
+  attrs {
+    service "payments-api"
+    owner_team "payments"
+    environment "prod"
+    tier 1
+    lines_changed 700
+    touches_schema true
+    ticket "CHG-20415"
+    rollback_plan true
+  }
+}
+
+approval "ap-2" {
+  requester "u:dana"
+  action "deploy"
+  resource "change:chg-20415"
+  approver "u:farah"
+  role "sre"
+  granted 2026-12-07T13:40:00Z
+}
+
+approval "ap-3" {
+  requester "u:dana"
+  action "deploy"
+  resource "change:chg-20415"
+  approver "u:gus"
+  role "sre"
+  granted 2026-12-07T13:55:00Z
+}

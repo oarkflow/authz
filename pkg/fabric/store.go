@@ -190,6 +190,26 @@ func (s *Store) PutResource(r ResourceRecord) {
 	s.emit(Change{Kind: "resource", Names: []string{"resource.changed"}, Entities: []string{r.ID, r.Type + ":" + r.ID}})
 }
 
+// Resources lists the resource records of a type (all types when typ is empty),
+// sorted by type and id.
+func (s *Store) Resources(typ string) []ResourceRecord {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]ResourceRecord, 0, len(s.resources))
+	for _, r := range s.resources {
+		if typ == "" || r.Type == typ {
+			out = append(out, r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Type != out[j].Type {
+			return out[i].Type < out[j].Type
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
 // Resource returns a resource record.
 func (s *Store) Resource(typ, id string) (ResourceRecord, bool) {
 	s.mu.RLock()

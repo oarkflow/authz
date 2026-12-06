@@ -1,0 +1,170 @@
+policy "prod-deploy" {
+  version "1"
+  actions ["deploy"]
+  resources ["change:*"]
+  combine deny_overrides
+  default deny
+
+  # --- who is asking -------------------------------------------------------
+
+  rule "suspended" {
+    kind condition
+    check "is-suspended" {
+      path "subject.status"
+      op "eq"
+      value "suspended"
+    }
+  }
+
+  rule "is-engineer" {
+    kind rbac
+    any ["engineer", "sre"]
+  }
+
+  # Teams deploy their own services. Two fields compared with each other.
+  rule "owns-service" {
+    kind expr
+    expr `subject.team == resource.owner_team`
+    hint "only the owning team deploys a service; ask them, or a release manager"
+  }
+
+  # --- the change record -----------------------------------------------------
+
+  rule "change-record" {
+    kind condition
+    all "record" {
+      check "ticket" {
+        path "resource.ticket"
+        op "matches"
+        value "^CHG-[0-9]{5}$"
+        hint "link a change ticket (CHG-12345)"
+      }
+      check "rollback" {
+        path "resource.rollback_plan"
+        op "is_true"
+        hint "write a rollback plan on the ticket"
+      }
+    }
+  }
+
+  # --- risk, decided by Rego -------------------------------------------------
+
+  # Fast path: low risk goes straight out, medium asks for a second factor,
+  # high is refused here.
+  rule "risk-fast-path" {
+    kind plugin
+    via "change-risk"
+    input {
+      tier           "resource.tier"
+      lines_changed  "resource.lines_changed"
+      touches_schema "resource.touches_schema"
+      environment    "resource.environment"
+    }
+    config {
+      max_class "medium"
+    }
+  }
+
+  # Reviewed path: any class, but never during the freeze.
+  rule "risk-reviewed" {
+    kind plugin
+    via "change-risk"
+    input {
+      tier           "resource.tier"
+      lines_changed  "resource.lines_changed"
+      touches_schema "resource.touches_schema"
+      environment    "resource.environment"
+    }
+    config {
+      max_class "high"
+    }
+  }
+
+  # --- people --------------------------------------------------------------
+
+  rule "sre-approval" {
+    kind approval
+    quorum 2
+    roles ["sre"]
+    ttl "4h"
+    on_pending ["open_approval_request"]
+  }
+
+  # --- the algebra -----------------------------------------------------------
+
+  clause "hard-stop" {
+    effect deny
+    require {
+      rules [suspended]
+    }
+    reason "suspended accounts cannot deploy"
+  }
+
+  clause "fast-path" {
+    effect allow
+    require {
+      all "gates" {
+        rules [is-engineer, owns-service, change-record, risk-fast-path]
+      }
+    }
+  }
+
+  clause "reviewed" {
+    effect allow
+    require {
+      all "gates" {
+        rules [is-engineer, owns-service, change-record, risk-reviewed, sre-approval]
+      }
+    }
+    obligations ["notify_oncall"]
+  }
+
+  always ["audit_change"]
+
+  lease {
+    ttl "30m"
+    revoke_on ["subject.status == \"suspended\""]
+  }
+
+  # --- invariants, proved over all facts -----------------------------------------
+
+  # Whatever else is true, a suspended account never gets an allow.
+  invariant "suspended-never-deploys" {
+    assume {
+      check "is-suspended" {
+        path "subject.status"
+        op "eq"
+        value "suspended"
+      }
+    }
+    never ["allow"]
+  }
+
+  # A change whose ticket is not a CHG-12345 number never goes out, on either
+  # path: the ticket pattern is a regular expression, and the solver proves the
+  # allow clauses cannot hold when the ticket does not match it.
+  invariant "no-ticket-no-deploy" {
+    assume {
+      none "not-a-change-ticket" {
+        check "valid-ticket" {
+          path "resource.ticket"
+          op "matches"
+          value "^CHG-[0-9]{5}$"
+        }
+      }
+    }
+    never ["allow"]
+  }
+
+  # Only the owning team deploys: a different team never gets an allow.
+  invariant "other-teams-never-deploy" {
+    assume {
+      check "other-team" {
+        path "subject.team"
+        op "ne"
+        to "resource.owner_team"
+      }
+    }
+    never ["allow"]
+  }
+}

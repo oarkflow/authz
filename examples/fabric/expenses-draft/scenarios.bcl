@@ -1,0 +1,75 @@
+# Ordinary decisions, one per situation an approver actually meets.
+#   go run ./cmd/fabric test examples/fabric/expenses
+
+scenario "a manager approves a team lunch" {
+  request { subject { id "u:ben" } action "approve" resource { type "expense" id "1001" } }
+  expect { effect allow clause "manager" obligations ["audit_std"] }
+}
+
+scenario "nobody approves their own expense, whatever their role or limit" {
+  request { subject { id "u:ben" } action "approve" resource { type "expense" id "1002" } }
+  expect { effect deny clause "no-self-approval" }
+}
+
+scenario "an expense above the manager's limit is refused with the reason" {
+  request { subject { id "u:ben" } action "approve" resource { type "expense" id "1003" } }
+  expect {
+    effect deny
+    needs ["within-limit"]
+    detail_contains "resource.amount = 3100"
+  }
+}
+
+scenario "the same expense goes through a manager with a higher limit" {
+  request { subject { id "u:cho" } action "approve" resource { type "expense" id "1003" } }
+  expect { effect allow clause "manager" }
+}
+
+scenario "an exhausted cost center blocks the approval, and the arithmetic is explained" {
+  request { subject { id "u:ben" } action "approve" resource { type "expense" id "1004" } }
+  expect {
+    effect deny
+    needs ["fits-budget"]
+    detail_contains "resource.amount + resource.cc_spent <= resource.cc_budget"
+  }
+}
+
+scenario "a mistyped cost center is refused" {
+  request { subject { id "u:ben" } action "approve" resource { type "expense" id "1005" } }
+  expect { effect deny needs ["cost-center-format"] }
+}
+
+scenario "80 without a receipt is refused" {
+  request { subject { id "u:ben" } action "approve" resource { type "expense" id "1006" } }
+  expect { effect deny needs ["receipt"] }
+}
+
+scenario "20 does not need a receipt" {
+  request { subject { id "u:ben" } action "approve" resource { type "expense" id "1007" } }
+  expect { effect allow }
+}
+
+scenario "a gift is not for a manager" {
+  request { subject { id "u:ben" } action "approve" resource { type "expense" id "1008" } }
+  expect { effect deny needs ["ordinary-category"] }
+}
+
+scenario "finance approves the gift, and is notified" {
+  request { subject { id "u:dee" } action "approve" resource { type "expense" id "1008" } }
+  expect { effect allow clause "finance" obligations ["audit_std", "notify_finance"] }
+}
+
+scenario "18000 with a purchase order goes through" {
+  request { subject { id "u:cho" } action "approve" resource { type "expense" id "1010" } }
+  expect { effect allow clause "manager" }
+}
+
+scenario "finance needs the purchase order too" {
+  request { subject { id "u:dee" } action "approve" resource { type "expense" id "1009" } }
+  expect { effect deny needs ["po-for-big"] }
+}
+
+scenario "an employee with no approver role gets nothing" {
+  request { subject { id "u:ana" } action "approve" resource { type "expense" id "1001" } }
+  expect { effect deny }
+}

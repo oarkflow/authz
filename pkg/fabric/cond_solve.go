@@ -49,6 +49,8 @@ type lit struct {
 	// fields: sum(terms[path]*path) + k  op  0.
 	terms map[string]float64
 	k     float64
+	// text marks `to` as a text comparison (eq or ne) between two fields.
+	text bool
 }
 
 type fnode struct {
@@ -329,6 +331,7 @@ type fieldDomain struct {
 	loInc, hiInc     bool
 	bad              bool
 	langs            []*dfa
+	src              []*lit
 	langApprox       bool
 }
 
@@ -547,6 +550,8 @@ func solveConj(lits []*lit) (bool, []string, map[string]Val, bool) {
 	values := map[string]Val{}
 	var model []string
 	var lins []*lit
+	var pairs []*lit
+	tied := map[string]bool{}
 	linked := map[string]bool{}
 	approx := false
 	for _, l := range lits {
@@ -565,6 +570,20 @@ func solveConj(lits []*lit) (bool, []string, map[string]Val, bool) {
 			d = &fieldDomain{}
 			doms[l.path] = d
 		}
+		if l.text {
+			pairs = append(pairs, l)
+			o := doms[l.to]
+			if o == nil {
+				o = &fieldDomain{}
+				doms[l.to] = o
+			}
+			for _, x := range []*fieldDomain{d, o} {
+				x.present = true
+				x.setKind(TString)
+			}
+			tied[l.path], tied[l.to] = true, true
+			continue
+		}
 		if l.to != "" || l.terms != nil {
 			lins = append(lins, l)
 			for _, p := range linPaths(l) {
@@ -579,6 +598,7 @@ func solveConj(lits []*lit) (bool, []string, map[string]Val, bool) {
 			}
 			continue
 		}
+		d.src = append(d.src, l)
 		d.add(l)
 	}
 	paths := make([]string, 0, len(doms))
@@ -595,7 +615,7 @@ func solveConj(lits []*lit) (bool, []string, map[string]Val, bool) {
 			model = append(model, p+" is absent")
 			continue
 		}
-		if linked[p] {
+		if linked[p] || tied[p] {
 			continue
 		}
 		v, ok := d.witness()
@@ -608,6 +628,17 @@ func solveConj(lits []*lit) (bool, []string, map[string]Val, bool) {
 		if d.present || d.eqSet || d.lo != nil || d.hi != nil || len(d.ne) > 0 {
 			model = append(model, fmt.Sprintf("%s = %s", p, v))
 			values[p] = v
+		}
+	}
+	if len(pairs) > 0 {
+		sat, tm, tv, ap := solveTied(doms, pairs)
+		if !sat {
+			return false, nil, nil, false
+		}
+		approx = approx || ap
+		model = append(model, tm...)
+		for k, v := range tv {
+			values[k] = v
 		}
 	}
 	if len(lins) > 0 {

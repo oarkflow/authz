@@ -1,0 +1,18 @@
+# Document sharing, with the policy enforced in the database.
+#
+# A SaaS notes product keeps its documents in one table. Listing "my documents"
+# must never load rows the user cannot see and filter them in the application:
+# the table is large, pages must be stable, and counts must be right. So the
+# policy is compiled into a WHERE clause (fabric Filter) and the same policy
+# still answers single-document questions (fabric Check). main.go runs both and
+# shows they agree. See README.md.
+
+engine "docshare" {
+  types strict
+  clock 2026-12-07T10:00:00Z
+}
+
+obligation "audit_std" {
+  type audit
+  level "standard"
+}

@@ -1,0 +1,197 @@
+# Users come from the identity provider; documents are rows of the product's
+# table. Here both are BCL facts so that scenarios can name them.
+
+subject "u:alice" {
+  type user
+  attrs {
+    user_id "u:alice"
+    principals ["u:alice", "g:eng", "g:all-staff"]
+    workspaces ["ws:eng"]
+    legal_officer false
+  }
+}
+
+subject "u:bob" {
+  type user
+  attrs {
+    user_id "u:bob"
+    principals ["u:bob", "g:sales", "g:all-staff"]
+    workspaces ["ws:sales"]
+    legal_officer false
+  }
+}
+
+subject "u:carol" {
+  type user
+  attrs {
+    user_id "u:carol"
+    principals ["u:carol", "g:finance", "g:all-staff"]
+    workspaces ["ws:finance", "ws:eng"]
+    legal_officer false
+  }
+}
+
+subject "u:frank" {
+  type user
+  attrs {
+    user_id "u:frank"
+    principals ["u:frank", "g:sales", "g:all-staff"]
+    workspaces ["ws:sales"]
+    legal_officer false
+  }
+}
+
+subject "u:dave" {
+  type user
+  attrs {
+    user_id "u:dave"
+    principals ["u:dave", "g:legal", "g:all-staff"]
+    workspaces ["ws:legal"]
+    legal_officer true
+  }
+}
+
+subject "u:erin" {
+  type user
+  attrs {
+    user_id "u:erin"
+    principals ["u:erin"]
+    workspaces []
+    legal_officer false
+  }
+}
+
+# --- documents ---------------------------------------------------------------------
+
+# Alice's design notes: internal to engineering, and a draft she shared with Bob.
+resource "document:d01" {
+  attrs {
+    owner "u:alice"
+    workspace "ws:eng"
+    classification "internal"
+    legal_hold false
+    labels ["draft"]
+    shares [
+      { principal "u:bob" role "viewer" expires 2027-03-01T00:00:00Z }
+    ]
+  }
+}
+
+# An engineering runbook, published, internal: every engineer sees it.
+resource "document:d02" {
+  attrs {
+    owner "u:alice"
+    workspace "ws:eng"
+    classification "internal"
+    legal_hold false
+    labels []
+    shares []
+  }
+}
+
+# Bob's sales deck, shared with the sales group for editing.
+resource "document:d03" {
+  attrs {
+    owner "u:bob"
+    workspace "ws:sales"
+    classification "confidential"
+    legal_hold false
+    labels ["finance"]
+    shares [
+      { principal "g:sales" role "editor" expires 2027-06-30T00:00:00Z }
+    ]
+  }
+}
+
+# A share that expired last month.
+resource "document:d04" {
+  attrs {
+    owner "u:bob"
+    workspace "ws:sales"
+    classification "confidential"
+    legal_hold false
+    labels []
+    shares [
+      { principal "u:alice" role "viewer" expires 2026-11-01T00:00:00Z }
+    ]
+  }
+}
+
+# A company-wide announcement, public.
+resource "document:d05" {
+  attrs {
+    owner "u:dave"
+    workspace "ws:legal"
+    classification "public"
+    legal_hold false
+    labels []
+    shares []
+  }
+}
+
+# A public page that is still embargoed.
+resource "document:d06" {
+  attrs {
+    owner "u:dave"
+    workspace "ws:legal"
+    classification "public"
+    legal_hold false
+    labels ["embargoed"]
+    shares []
+  }
+}
+
+# Contract under legal hold: only legal officers, even the owner is frozen out.
+resource "document:d07" {
+  attrs {
+    owner "u:alice"
+    workspace "ws:eng"
+    classification "internal"
+    legal_hold true
+    labels []
+    shares [
+      { principal "g:all-staff" role "viewer" expires 2027-12-31T00:00:00Z }
+    ]
+  }
+}
+
+# Finance forecast shared with the finance group as a viewer.
+resource "document:d08" {
+  attrs {
+    owner "u:carol"
+    workspace "ws:finance"
+    classification "confidential"
+    legal_hold false
+    labels []
+    shares [
+      { principal "g:finance" role "viewer" expires 2027-12-31T00:00:00Z }
+      { principal "u:erin" role "viewer" expires 2026-12-06T00:00:00Z }
+    ]
+  }
+}
+
+# A share with a role the policy does not recognise.
+resource "document:d09" {
+  attrs {
+    owner "u:carol"
+    workspace "ws:finance"
+    classification "confidential"
+    legal_hold false
+    labels []
+    shares [
+      { principal "u:bob" role "commenter" expires 2027-12-31T00:00:00Z }
+    ]
+  }
+}
+
+# Internal to sales, a draft owned by Bob, nobody else.
+resource "document:d10" {
+  attrs {
+    owner "u:bob"
+    workspace "ws:sales"
+    classification "internal"
+    legal_hold false
+    labels ["draft"]
+    shares []
+  }
+}

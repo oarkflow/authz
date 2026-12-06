@@ -1,0 +1,15 @@
+fact_schema "subject" {
+  employee_id string
+  approval_limit number     # largest single expense this person may approve
+}
+
+fact_schema "resource" {
+  submitter string          # employee id of whoever filed it
+  amount number
+  category string
+  cost_center string        # CC-1234
+  cc_budget number          # this year's budget for the cost center
+  cc_spent number           # already approved against it
+  receipt bool
+  po_number string          # purchase order, required for big purchases
+}

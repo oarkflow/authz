@@ -1,0 +1,16 @@
+fact_schema "subject" {
+  team string
+  status string
+}
+
+# A change record, as the deploy pipeline reports it.
+fact_schema "resource" {
+  service string
+  owner_team string
+  environment string
+  tier number            # 1 = customer facing and revenue critical, 3 = internal tooling
+  lines_changed number
+  touches_schema bool    # contains a database migration
+  ticket string          # change ticket, CHG-12345
+  rollback_plan bool
+}

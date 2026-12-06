@@ -1,0 +1,120 @@
+policy "doc-read" {
+  version "5"
+  actions ["read"]
+  resources ["document:*"]
+  combine deny_overrides
+  default deny
+
+  # --- ways to get access --------------------------------------------------------
+
+  rule "owner" {
+    kind expr
+    expr `resource.owner == subject.user_id`
+  }
+
+  # A share entry names a user or a group, grants viewer or editor, and expires.
+  # The entry must be for one of the subject's principals and still valid now.
+  rule "shared-with-me" {
+    kind expr
+    expr `some s in resource.shares (s.principal in subject.principals and s.role in ["viewer", "editor"] and s.expires > env.now)`
+  }
+
+  # Internal documents are visible to the whole workspace.
+  rule "workspace-member" {
+    kind expr
+    expr `resource.classification == "internal" and resource.workspace in subject.workspaces`
+  }
+
+  rule "public" {
+    kind condition
+    check "classification" {
+      path "resource.classification"
+      op "eq"
+      value "public"
+    }
+  }
+
+  # --- restrictions ------------------------------------------------------------------
+
+  # Unpublished work is only for its owner and people it is shared with.
+  rule "published" {
+    kind expr
+    expr `none l in resource.labels (l in ["draft", "embargoed"])`
+  }
+
+  # A legal hold freezes a document for everyone except legal officers.
+  rule "held-from-me" {
+    kind condition
+    all "hold" {
+      check "on-hold" {
+        path "resource.legal_hold"
+        op "is_true"
+      }
+      check "not-legal" {
+        path "subject.legal_officer"
+        op "is_false"
+      }
+    }
+  }
+
+  clause "legal-hold" {
+    effect deny
+    require {
+      rules [held-from-me]
+    }
+    reason "the document is under legal hold"
+  }
+
+  clause "mine" {
+    effect allow
+    require {
+      rules [owner]
+    }
+  }
+
+  clause "shared" {
+    effect allow
+    require {
+      rules [shared-with-me]
+    }
+  }
+
+  clause "workspace" {
+    effect allow
+    require {
+      all "gates" {
+        rules [workspace-member, published]
+      }
+    }
+  }
+
+  clause "public" {
+    effect allow
+    require {
+      all "gates" {
+        rules [public, published]
+      }
+    }
+  }
+
+  always ["audit_std"]
+
+  # --- promises --------------------------------------------------------------------------
+
+  # Whatever else is true, a legal hold stops everyone but legal officers.
+  invariant "hold-stops-everyone-else" {
+    assume {
+      all "held" {
+        check "on-hold" {
+          path "resource.legal_hold"
+          op "is_true"
+        }
+        check "not-legal" {
+          path "subject.legal_officer"
+          op "is_false"
+        }
+      }
+    }
+    never ["allow"]
+  }
+}

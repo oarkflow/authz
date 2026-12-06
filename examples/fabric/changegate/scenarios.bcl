@@ -1,0 +1,132 @@
+# Each scenario is a real situation an engineer meets. Run them all with
+#   go run ./cmd/fabric test examples/fabric/changegate
+
+scenario "a low-risk change by the owning team goes straight out" {
+  request { subject { id "u:dana" } action "deploy" resource { type "change" id "chg-20410" } }
+  expect {
+    effect allow
+    clause "fast-path"
+    obligations ["audit_change"]
+    detail_contains "risk low (score 1: tier-3 service)"
+  }
+}
+
+scenario "a medium-risk change asks for a second factor" {
+  request { subject { id "u:dana" } action "deploy" resource { type "change" id "chg-20411" } }
+  expect {
+    effect challenge
+    clause "fast-path"
+    obligations ["require_mfa"]
+    detail_contains "230 lines changed"
+  }
+}
+
+scenario "a high-risk change nobody has reviewed yet is refused, and says why" {
+  request { subject { id "u:dana" } action "deploy" resource { type "change" id "chg-20416" } }
+  expect {
+    effect deny
+    needs ["risk-fast-path"]
+    detail_contains "risk high (score 7: 640 lines changed, database migration, tier-1 service)"
+  }
+}
+
+scenario "the owner of a high-risk change waits for two SRE approvals (one so far)" {
+  request { subject { id "u:dana" } action "deploy" resource { type "change" id "chg-20412" } }
+  expect {
+    effect pending
+    clause "reviewed"
+    obligations ["open_approval_request"]
+    needs ["sre-approval"]
+  }
+}
+
+scenario "with two SRE approvals the high-risk change is allowed, and on-call is told" {
+  request { subject { id "u:dana" } action "deploy" resource { type "change" id "chg-20415" } }
+  expect {
+    effect allow
+    clause "reviewed"
+    obligations ["audit_change", "notify_oncall"]
+    detail_contains "risk high (score 7"
+  }
+}
+
+scenario "another team cannot deploy someone else's service" {
+  request { subject { id "u:eli" } action "deploy" resource { type "change" id "chg-20410" } }
+  expect {
+    effect deny
+    needs ["owns-service"]
+    detail_contains "subject.team"
+  }
+}
+
+scenario "a change without a real ticket is refused" {
+  request { subject { id "u:dana" } action "deploy" resource { type "change" id "chg-bad" } }
+  expect {
+    effect deny
+    needs ["change-record"]
+    detail_contains "link a change ticket"
+  }
+}
+
+scenario "a change without a rollback plan is refused" {
+  request { subject { id "u:dana" } action "deploy" resource { type "change" id "chg-20413" } }
+  expect {
+    effect deny
+    needs ["change-record"]
+    detail_contains "rollback plan"
+  }
+}
+
+scenario "a suspended account is stopped before anything else is read" {
+  request { subject { id "u:hana" } action "deploy" resource { type "change" id "chg-20410" } }
+  expect {
+    effect deny
+    clause "hard-stop"
+  }
+}
+
+scenario "Friday evening: production is frozen, even for a low-risk change" {
+  request {
+    subject { id "u:dana" }
+    action "deploy"
+    resource { type "change" id "chg-20410" }
+    env { time 2026-12-11T16:30:00Z }
+  }
+  expect {
+    effect deny
+    detail_contains "production is frozen"
+  }
+}
+
+scenario "Friday morning is still open" {
+  request {
+    subject { id "u:dana" }
+    action "deploy"
+    resource { type "change" id "chg-20410" }
+    env { time 2026-12-11T09:00:00Z }
+  }
+  expect { effect allow }
+}
+
+scenario "the weekend freeze also blocks a fully approved change" {
+  request {
+    subject { id "u:dana" }
+    action "deploy"
+    resource { type "change" id "chg-20415" }
+    env { time 2026-12-12T10:00:00Z }
+  }
+  expect {
+    effect deny
+    detail_contains "production is frozen"
+  }
+}
+
+scenario "staging is never frozen: the same weekend hour is fine there" {
+  request {
+    subject { id "u:dana" }
+    action "deploy"
+    resource { type "change" id "chg-20414" }
+    env { time 2026-12-12T10:00:00Z }
+  }
+  expect { effect allow clause "fast-path" }
+}

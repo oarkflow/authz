@@ -1,6 +1,7 @@
 package fabric
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -22,6 +23,7 @@ type liveDB struct {
 	create  string
 	exec    func(script string) (string, error)
 	lit     func(v any) string
+	table   string // queried table, items unless a test says otherwise
 }
 
 func dockerRun(t *testing.T, image string, env []string, args ...string) string {
@@ -212,7 +214,11 @@ func (db *liveDB) query(where string, args []any) ([]string, error) {
 	if db.dialect == "mysql" {
 		prefix = "SET time_zone = '+00:00';\n"
 	}
-	out, err := db.exec(fmt.Sprintf("%sSELECT id FROM items WHERE %s ORDER BY id;\n", prefix, stmt))
+	tbl := db.table
+	if tbl == "" {
+		tbl = "items"
+	}
+	out, err := db.exec(fmt.Sprintf("%sSELECT id FROM %s WHERE %s ORDER BY id;\n", prefix, tbl, stmt))
 	if err != nil {
 		return nil, fmt.Errorf("%v\n%s\nWHERE %s", err, out, stmt)
 	}
@@ -567,5 +573,75 @@ func TestJSONListQuantifiersLive(t *testing.T) {
 		checkJSONLists(t, db.dialect, func(where string, args []any) ([]string, error) {
 			return db.query(where, args)
 		})
+	}
+}
+
+// ---- the docshare example, end to end on real servers ------------------------------------
+
+func TestDocshareExampleLive(t *testing.T) {
+	if os.Getenv("FABRIC_LIVE_SQL") == "" {
+		t.Skip("set FABRIC_LIVE_SQL=1 to run against postgres and mysql containers")
+	}
+	sys, err := LoadDir("../../examples/fabric/docshare")
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := sys.Engine.Store().Resources("document")
+	users := sys.Engine.Store().Subjects()
+	coll := map[string]Collection{
+		"resource.shares": {JSONColumn: "shares_json", Types: map[string]string{"principal": "text", "role": "text", "expires": "time"}},
+		"resource.labels": {JSONColumn: "labels_json", ValueType: "text"},
+	}
+	js := func(v any) string {
+		b, _ := json.Marshal(v)
+		return string(b)
+	}
+	for _, start := range []func(*testing.T) *liveDB{startPostgres, startMySQL} {
+		db := start(t)
+		db.table = "documents"
+		var s strings.Builder
+		if db.dialect == "postgres" {
+			s.WriteString("CREATE TABLE documents(id TEXT, owner TEXT, workspace TEXT, classification TEXT, legal_hold BOOLEAN, shares_json JSONB, labels_json JSON);\n")
+		} else {
+			s.WriteString("CREATE TABLE documents(id VARCHAR(16), owner VARCHAR(32), workspace VARCHAR(32), classification VARCHAR(32), legal_hold TINYINT(1), shares_json JSON, labels_json JSON);\n")
+		}
+		for _, d := range docs {
+			a := d.Attrs
+			hold, _ := a["legal_hold"].(bool)
+			fmt.Fprintf(&s, "INSERT INTO documents VALUES(%s,%s,%s,%s,%s,%s,%s);\n", db.lit(d.ID), db.lit(a["owner"]), db.lit(a["workspace"]),
+				db.lit(a["classification"]), db.lit(hold), db.lit(js(a["shares"])), db.lit(js(a["labels"])))
+		}
+		if out, err := db.exec(s.String()); err != nil {
+			t.Fatalf("%s: %v\n%s", db.name, err, out)
+		}
+		for _, now := range []time.Time{time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC), time.Date(2027, 3, 2, 0, 0, 0, 0, time.UTC)} {
+			for _, u := range users {
+				res, err := sys.Engine.Filter(bg, &FilterRequest{Subject: Subject{ID: u.ID}, Action: "read", ResourceType: "document",
+					Dialect: db.dialect, Table: "documents", Collections: coll, Time: now, Env: map[string]any{"now": now}})
+				if err != nil || !res.Complete {
+					t.Errorf("%s %s: %v complete=%v", db.name, u.ID, err, res != nil && res.Complete)
+					continue
+				}
+				got, err := db.query(res.SQL.Text, res.SQL.Args)
+				if err != nil {
+					t.Errorf("%s %s at %s: %v", db.name, u.ID, now.Format("2006-01-02"), err)
+					continue
+				}
+				var want []string
+				for _, d := range docs {
+					dec, err := sys.Engine.Check(bg, &Request{Subject: Subject{ID: u.ID}, Action: "read", Time: now,
+						Env: map[string]any{"now": now}, Resource: Resource{Type: d.Type, ID: d.ID}})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if dec.Allowed() {
+						want = append(want, d.ID)
+					}
+				}
+				if strings.Join(got, ",") != strings.Join(want, ",") {
+					t.Errorf("%s %s at %s: database %v, Check %v", db.name, u.ID, now.Format("2006-01-02"), got, want)
+				}
+			}
+		}
 	}
 }

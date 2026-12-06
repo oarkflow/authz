@@ -1,9 +1,0 @@
-engine "exports" {
-  types strict
-  clock 2026-12-07T14:05:00Z
-}
-
-obligation "audit_std" {
-  type audit
-  level "standard"
-}

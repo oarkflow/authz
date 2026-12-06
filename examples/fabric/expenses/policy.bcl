@@ -1,0 +1,186 @@
+policy "expense-approval" {
+  version "3"
+  actions ["approve"]
+  resources ["expense:*"]
+  combine deny_overrides
+  default deny
+
+  # --- who -----------------------------------------------------------------
+
+  rule "is-manager" {
+    kind rbac
+    any ["manager"]
+  }
+
+  rule "is-finance" {
+    kind rbac
+    any ["finance"]
+  }
+
+  # Nobody approves their own expense. Two text fields compared with each other.
+  rule "own-expense" {
+    kind expr
+    expr `resource.submitter == subject.employee_id`
+  }
+
+  # --- the expense ------------------------------------------------------------
+
+  rule "within-limit" {
+    kind expr
+    expr `resource.amount <= subject.approval_limit`
+    hint "above your approval limit: send it to someone with a higher limit"
+  }
+
+  # Budget arithmetic over three fields: what is already approved plus this
+  # expense must fit in the cost center's budget.
+  rule "fits-budget" {
+    kind expr
+    expr `resource.amount + resource.cc_spent <= resource.cc_budget`
+    hint "the cost center does not have the budget for this"
+  }
+
+  rule "cost-center-format" {
+    kind condition
+    check "format" {
+      path "resource.cost_center"
+      op "matches"
+      value "^CC-[0-9]{4}$"
+      hint "cost centers look like CC-1234"
+    }
+  }
+
+  # A receipt is needed above 25.
+  rule "receipt" {
+    kind condition
+    any "receipt-or-small" {
+      check "has-receipt" {
+        path "resource.receipt"
+        op "is_true"
+        hint "attach the receipt"
+      }
+      check "small" {
+        path "resource.amount"
+        op "le"
+        value 25
+      }
+    }
+  }
+
+  rule "ordinary-category" {
+    kind condition
+    check "category" {
+      path "resource.category"
+      op "in"
+      value ["travel", "meals", "software", "training"]
+      hint "gifts and other categories go to finance"
+    }
+  }
+
+  # Over 10000 a purchase order is required.
+  rule "po-for-big" {
+    kind condition
+    any "po-or-small" {
+      check "small" {
+        path "resource.amount"
+        op "le"
+        value 10000
+      }
+      check "po" {
+        path "resource.po_number"
+        op "matches"
+        value "^PO-[0-9]{6}$"
+        hint "purchases over 10000 need a purchase order (PO-123456)"
+      }
+    }
+  }
+
+  # --- the algebra -------------------------------------------------------------
+
+  clause "no-self-approval" {
+    effect deny
+    require {
+      rules [own-expense]
+    }
+    reason "nobody approves their own expense"
+  }
+
+  clause "manager" {
+    effect allow
+    require {
+      all "manager-gates" {
+        rules [is-manager, within-limit, fits-budget, cost-center-format, receipt, ordinary-category, po-for-big]
+      }
+    }
+  }
+
+  # Finance has no limit and may approve any category, but not without budget,
+  # a receipt, a valid cost center and (when large) a purchase order.
+  clause "finance" {
+    effect allow
+    require {
+      all "finance-gates" {
+        rules [is-finance, fits-budget, cost-center-format, receipt, po-for-big]
+      }
+    }
+    obligations ["notify_finance"]
+  }
+
+  always ["audit_std"]
+
+  lease {
+    ttl "10m"
+  }
+
+  # --- promises, proved for every possible expense --------------------------------
+
+  invariant "never-over-budget" {
+    assume {
+      expr "over" {
+        source `resource.amount + resource.cc_spent > resource.cc_budget`
+      }
+    }
+    never ["allow"]
+  }
+
+  invariant "never-own-expense" {
+    assume {
+      expr "mine" {
+        source `resource.submitter == subject.employee_id`
+      }
+    }
+    never ["allow"]
+  }
+
+  invariant "big-purchase-needs-po" {
+    assume {
+      all "big-without-po" {
+        check "big" {
+          path "resource.amount"
+          op "gt"
+          value 10000
+        }
+        none "no-po" {
+          check "po" {
+            path "resource.po_number"
+            op "matches"
+            value "^PO-[0-9]{6}$"
+          }
+        }
+      }
+    }
+    never ["allow"]
+  }
+
+  invariant "bad-cost-center-never-approved" {
+    assume {
+      none "valid-cost-center" {
+        check "format" {
+          path "resource.cost_center"
+          op "matches"
+          value "^CC-[0-9]{4}$"
+        }
+      }
+    }
+    never ["allow"]
+  }
+}

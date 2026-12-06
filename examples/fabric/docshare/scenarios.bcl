@@ -1,0 +1,62 @@
+# Single-document questions (Check). main.go runs the same policy as a query.
+#   go run ./cmd/fabric test examples/fabric/docshare
+
+scenario "the owner reads their own draft" {
+  request { subject { id "u:alice" } action "read" resource { type "document" id "d01" } env { now 2026-12-07T10:00:00Z } }
+  expect { effect allow clause "mine" }
+}
+
+scenario "a user a draft is shared with can read it until the share expires" {
+  request { subject { id "u:bob" } action "read" resource { type "document" id "d01" } env { now 2026-12-07T10:00:00Z } }
+  expect { effect allow clause "shared" }
+}
+
+scenario "after the share expires the same user is refused" {
+  request { subject { id "u:bob" } action "read" resource { type "document" id "d01" } env { now 2027-03-02T00:00:00Z } }
+  expect { effect deny }
+}
+
+scenario "an expired share does not help" {
+  request { subject { id "u:alice" } action "read" resource { type "document" id "d04" } env { now 2026-12-07T10:00:00Z } }
+  expect { effect deny }
+}
+
+scenario "a group share reaches every member of the group" {
+  request { subject { id "u:frank" } action "read" resource { type "document" id "d03" } env { now 2026-12-07T10:00:00Z } }
+  expect { effect allow clause "shared" }
+}
+
+scenario "a published internal document is visible to the workspace" {
+  request { subject { id "u:carol" } action "read" resource { type "document" id "d02" } env { now 2026-12-07T10:00:00Z } }
+  expect { effect allow clause "workspace" }
+}
+
+scenario "but not to another workspace" {
+  request { subject { id "u:bob" } action "read" resource { type "document" id "d02" } env { now 2026-12-07T10:00:00Z } }
+  expect { effect deny }
+}
+
+scenario "an embargoed public page is hidden from everyone but its owner" {
+  request { subject { id "u:alice" } action "read" resource { type "document" id "d06" } env { now 2026-12-07T10:00:00Z } }
+  expect { effect deny }
+}
+
+scenario "a legal hold freezes out even the owner" {
+  request { subject { id "u:alice" } action "read" resource { type "document" id "d07" } env { now 2026-12-07T10:00:00Z } }
+  expect { effect deny clause "legal-hold" }
+}
+
+scenario "a legal officer can still open a held document that was shared with all staff" {
+  request { subject { id "u:dave" } action "read" resource { type "document" id "d07" } env { now 2026-12-07T10:00:00Z } }
+  expect { effect allow clause "shared" }
+}
+
+scenario "a role the policy does not know grants nothing" {
+  request { subject { id "u:bob" } action "read" resource { type "document" id "d09" } env { now 2026-12-07T10:00:00Z } }
+  expect { effect deny }
+}
+
+scenario "someone with no groups only sees public pages" {
+  request { subject { id "u:erin" } action "read" resource { type "document" id "d05" } env { now 2026-12-07T10:00:00Z } }
+  expect { effect allow clause "public" }
+}

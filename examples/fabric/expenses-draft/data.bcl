@@ -1,0 +1,168 @@
+# People come from the HR system, expenses from the expense tool. Here they are
+# BCL facts.
+
+subject "u:ben" {
+  type user
+  roles ["manager"]
+  attrs {
+    employee_id "e-ben"
+    approval_limit 2500
+  }
+}
+
+# A senior manager with a high personal limit.
+subject "u:cho" {
+  type user
+  roles ["manager"]
+  attrs {
+    employee_id "e-cho"
+    approval_limit 20000
+  }
+}
+
+subject "u:dee" {
+  type user
+  roles ["finance"]
+  attrs {
+    employee_id "e-dee"
+    approval_limit 1000000
+  }
+}
+
+subject "u:ana" {
+  type user
+  roles ["employee"]
+  attrs {
+    employee_id "e-ana"
+    approval_limit 0
+  }
+}
+
+# Team lunch: small, within budget, with a receipt.
+resource "expense:1001" {
+  attrs {
+    submitter "e-ana"
+    amount 48
+    category "meals"
+    cost_center "CC-2040"
+    cc_budget 10000
+    cc_spent 3200
+    receipt true
+  }
+}
+
+# Ben's own conference ticket.
+resource "expense:1002" {
+  attrs {
+    submitter "e-ben"
+    amount 640
+    category "training"
+    cost_center "CC-2040"
+    cc_budget 10000
+    cc_spent 3200
+    receipt true
+  }
+}
+
+# A laptop above Ben's limit.
+resource "expense:1003" {
+  attrs {
+    submitter "e-ana"
+    amount 3100
+    category "software"
+    cost_center "CC-2040"
+    cc_budget 10000
+    cc_spent 3200
+    receipt true
+  }
+}
+
+# The cost center is nearly out of budget: 9500 + 900 > 10000.
+resource "expense:1004" {
+  attrs {
+    submitter "e-ana"
+    amount 900
+    category "travel"
+    cost_center "CC-2040"
+    cc_budget 10000
+    cc_spent 9500
+    receipt true
+  }
+}
+
+# A mistyped cost center.
+resource "expense:1005" {
+  attrs {
+    submitter "e-ana"
+    amount 60
+    category "meals"
+    cost_center "CC-20"
+    cc_budget 10000
+    cc_spent 0
+    receipt true
+  }
+}
+
+# 80 without a receipt, and 20 without a receipt.
+resource "expense:1006" {
+  attrs {
+    submitter "e-ana"
+    amount 80
+    category "meals"
+    cost_center "CC-2040"
+    cc_budget 10000
+    cc_spent 0
+    receipt false
+  }
+}
+
+resource "expense:1007" {
+  attrs {
+    submitter "e-ana"
+    amount 20
+    category "meals"
+    cost_center "CC-2040"
+    cc_budget 10000
+    cc_spent 0
+    receipt false
+  }
+}
+
+# Client gifts: not an ordinary category.
+resource "expense:1008" {
+  attrs {
+    submitter "e-ana"
+    amount 300
+    category "gifts"
+    cost_center "CC-2040"
+    cc_budget 10000
+    cc_spent 0
+    receipt true
+  }
+}
+
+# A 18000 purchase, without and with a purchase order.
+resource "expense:1009" {
+  attrs {
+    submitter "e-ana"
+    amount 18000
+    category "software"
+    cost_center "CC-3100"
+    cc_budget 90000
+    cc_spent 10000
+    receipt true
+  }
+}
+
+resource "expense:1010" {
+  attrs {
+    submitter "e-ana"
+    amount 18000
+    category "software"
+    cost_center "CC-3100"
+    cc_budget 90000
+    cc_spent 10000
+    receipt true
+    po_number "PO-481516"
+  }
+}

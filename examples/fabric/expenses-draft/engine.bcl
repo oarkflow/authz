@@ -1,0 +1,23 @@
+# Expense approval.
+#
+# A company approves expense reports under rules finance and audit care about:
+# nobody approves their own expense, approvers have a limit, the cost center
+# must have budget left, receipts are required above a small amount, and large
+# purchases need a purchase order. The point of this example is not only to
+# decide requests but to PROVE, for every possible expense, that the rules
+# really enforce those promises (fabric verify), and to catch mistakes in a
+# change before it ships (fabric lint). See README.md.
+
+engine "expenses" {
+  types strict
+  clock 2026-12-07T10:00:00Z
+}
+
+obligation "audit_std" {
+  type audit
+  level "standard"
+}
+
+obligation "notify_finance" {
+  type notify
+}

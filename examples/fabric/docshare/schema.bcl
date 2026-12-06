@@ -1,0 +1,25 @@
+fact_schema "subject" {
+  user_id string
+  principals string_list     # the user and the groups they belong to
+  workspaces string_list     # workspaces they are a member of
+  legal_officer bool
+}
+
+fact_schema "env" {
+  now time
+}
+
+fact_schema "resource" {
+  owner string
+  workspace string
+  classification string      # public, internal, confidential
+  legal_hold bool
+  # sharing entries, kept in the database as one JSON column
+  shares {
+    list true
+    principal string
+    role string              # viewer, editor
+    expires time
+  }
+  labels string_list         # draft, embargoed, finance, ...
+}

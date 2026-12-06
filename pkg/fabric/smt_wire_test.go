@@ -74,6 +74,15 @@ func TestTheorySolving(t *testing.T) {
 		{"offset", allOf(chk("a", "d.x", "ge", "", `to "d.y"`, `offset 10`), chk("b", "d.y", "ge", "0"), chk("c", "d.x", "le", "9")), false},
 		{"field-field with in", allOf(chk("a", "d.x", "gt", "", `to "d.y"`), chk("b", "d.y", "in", "[1, 5]"), chk("c", "d.x", "in", "[2, 3]")), true},
 		{"field-field with in unsat", allOf(chk("a", "d.x", "gt", "", `to "d.y"`), chk("b", "d.y", "in", "[5, 7]"), chk("c", "d.x", "in", "[2, 3]")), false},
+		// text compared between two fields
+		{"s==t, s!=t", allOf(chk("a", "d.s", "eq", "", `to "d.t"`), chk("b", "d.s", "ne", "", `to "d.t"`)), false},
+		{"s==t, s=x, t=y", allOf(chk("a", "d.s", "eq", "", `to "d.t"`), chk("b", "d.s", "eq", `"x"`), chk("c", "d.t", "eq", `"y"`)), false},
+		{"s==t, s=x", allOf(chk("a", "d.s", "eq", "", `to "d.t"`), chk("b", "d.s", "eq", `"x"`)), true},
+		{"s!=t, s=x, t=x", allOf(chk("a", "d.s", "ne", "", `to "d.t"`), chk("b", "d.s", "eq", `"x"`), chk("c", "d.t", "eq", `"x"`)), false},
+		{"s!=t, s=x", allOf(chk("a", "d.s", "ne", "", `to "d.t"`), chk("b", "d.s", "eq", `"x"`)), true},
+		{"s==t, regexes disjoint", allOf(chk("a", "d.s", "eq", "", `to "d.t"`), chk("b", "d.s", "matches", `"^[0-9]+$"`), chk("c", "d.t", "matches", `"^[a-z]+$"`)), false},
+		{"s==t, regexes overlap", allOf(chk("a", "d.s", "eq", "", `to "d.t"`), chk("b", "d.s", "matches", `"^a+$"`), chk("c", "d.t", "starts_with", `"aa"`)), true},
+		{"s!=t, both free", allOf(chk("a", "d.s", "ne", "", `to "d.t"`), chk("b", "d.s", "starts_with", `"a"`), chk("c", "d.t", "starts_with", `"a"`)), true},
 		// abs
 		{"abs", allOf(chk("a", "d.x", "lt", "3", `transform "abs"`), chk("b", "d.x", "lt", "-2")), true},
 		{"abs unsat", allOf(chk("a", "d.x", "lt", "3", `transform "abs"`), chk("b", "d.x", "gt", "3")), false},

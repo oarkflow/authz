@@ -17,9 +17,9 @@ go run ./cmd/fabric test    examples/fabric/hospital     # 23 self-checking scen
 go run ./cmd/fabric test    examples/fabric/documents    # 12 more, incl. string expressions
 go run ./cmd/fabric check   examples/fabric/hospital read-chart -set user=u:rao -set patient=8841
 go run ./cmd/fabric params  examples/fabric/hospital     # what you can pass
-go run ./cmd/fabric test    examples/fabric/solver       # lint and verify catch mistakes (see its README)
-go run ./cmd/fabric test    examples/fabric/rego         # a rule decided by a Rego policy
-(cd examples && go run ./fabric/jsonlists -dir fabric/jsonlists)   # lists of objects in a JSON column, as SQL
+go run ./cmd/fabric test    examples/fabric/changegate   # a deploy gate with the risk model in Rego
+go run ./cmd/fabric verify  examples/fabric/expenses     # promises proved for all facts; see expenses-draft for a change that breaks one
+(cd examples && go run ./fabric/docshare -dir fabric/docshare)   # a document list as one SQL query
 go run ./cmd/fabric verify  examples/fabric/hospital     # prove the invariants
 go run ./cmd/fabric lint    examples/fabric/hospital     # smells, incl. unsatisfiable conditions
 go run ./cmd/fabric demo    examples/fabric/hospital     # lease, revocation, enforcement, audit

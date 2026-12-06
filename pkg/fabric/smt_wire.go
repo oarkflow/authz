@@ -25,6 +25,9 @@ func theoryCheckF(c *CCheck, neg bool) *fnode {
 	if f := absCheckF(c, neg); f != nil {
 		return f
 	}
+	if f := textPairF(c, neg); f != nil {
+		return f
+	}
 	return linearCheckF(c, neg)
 }
 
@@ -746,4 +749,146 @@ func linearExprF(e *CExpr, neg bool) *fnode {
 		}
 	}
 	return fLit(&lit{path: first, op: cmp, terms: terms, k: k})
+}
+
+// ---- text compared between two fields ------------------------------------------
+
+// textPairF handles `a == b` and `a != b` for two text fields.
+func textPairF(c *CCheck, neg bool) *fnode {
+	if c.To == "" || c.Transform != "" || c.IgnoreCase || c.rtype.Kind != TString || (c.Op != OpEq && c.Op != OpNe) {
+		return nil
+	}
+	op := c.Op
+	if neg {
+		op = flipOp[op]
+	}
+	return fLit(&lit{path: c.Field, op: op, to: c.To, text: true})
+}
+
+// solveTied decides the text fields tied together by == and != between fields.
+// Fields that must be equal form a class, which is decided as one field with the
+// constraints of all its members. A != between two classes is satisfied by
+// choosing different witnesses; the solver claims "unsatisfiable" only when that
+// is provably impossible (the same class, an empty class, or two classes that
+// can only be the same single value), and otherwise answers "possibly".
+func solveTied(doms map[string]*fieldDomain, pairs []*lit) (bool, []string, map[string]Val, bool) {
+	parent := map[string]string{}
+	var find func(x string) string
+	find = func(x string) string {
+		if p, ok := parent[x]; ok && p != x {
+			r := find(p)
+			parent[x] = r
+			return r
+		}
+		parent[x] = x
+		return x
+	}
+	for _, l := range pairs {
+		find(l.path)
+		find(l.to)
+	}
+	for _, l := range pairs {
+		if l.op == OpEq {
+			parent[find(l.path)] = find(l.to)
+		}
+	}
+	members := map[string][]string{}
+	for p := range parent {
+		r := find(p)
+		members[r] = append(members[r], p)
+	}
+	roots := make([]string, 0, len(members))
+	for r := range members {
+		sort.Strings(members[r])
+		roots = append(roots, r)
+	}
+	sort.Strings(roots)
+	merged := map[string]*fieldDomain{}
+	for _, r := range roots {
+		cd := &fieldDomain{}
+		for _, p := range members[r] {
+			d := doms[p]
+			if d.bad || d.missing {
+				return false, nil, nil, false
+			}
+			cd.present = true
+			cd.setKind(TString)
+			for _, l := range d.src {
+				cd.add(l)
+			}
+		}
+		if _, ok := cd.witness(); !ok {
+			return false, nil, nil, false
+		}
+		merged[r] = cd
+	}
+	for _, l := range pairs {
+		if l.op == OpNe && find(l.path) == find(l.to) {
+			return false, nil, nil, false
+		}
+	}
+	// choose values, honouring each != against the classes already chosen
+	chosen := map[string]Val{}
+	approx := false
+	for _, r := range roots {
+		cd := merged[r]
+		for _, l := range pairs {
+			if l.op != OpNe {
+				continue
+			}
+			a, b := find(l.path), find(l.to)
+			other := ""
+			switch r {
+			case a:
+				other = b
+			case b:
+				other = a
+			}
+			if v, ok := chosen[other]; ok && other != "" {
+				cd.ne = append(cd.ne, v)
+			}
+		}
+		v, ok := cd.witness()
+		if !ok {
+			// two classes confined to the same single value are a proof of
+			// impossibility; anything else may just be this greedy order
+			if singleValued(merged) {
+				return false, nil, nil, false
+			}
+			approx = true
+			v = Val{T: tString, S: "x"}
+		}
+		if cd.langApprox {
+			approx = true
+		}
+		chosen[r] = v
+	}
+	values := map[string]Val{}
+	var model []string
+	var all []string
+	for _, r := range roots {
+		all = append(all, members[r]...)
+	}
+	sort.Strings(all)
+	for _, r := range roots {
+		for _, p := range members[r] {
+			values[p] = chosen[r]
+		}
+	}
+	for _, p := range all {
+		model = append(model, fmt.Sprintf("%s = %s", p, values[p]))
+	}
+	return true, model, values, approx
+}
+
+// singleValued is a conservative test used only to decide whether a failed
+// choice is a proof: it holds when every class is pinned to one value by an
+// equality or a one-element set.
+func singleValued(merged map[string]*fieldDomain) bool {
+	for _, d := range merged {
+		if !d.eqSet || len(d.eq) != 1 {
+			return false
+		}
+	}
+	return true
 }

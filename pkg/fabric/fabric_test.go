@@ -137,9 +137,9 @@ func TestOnlyBCL(t *testing.T) {
 		// a src directory beside them; everything else is BCL
 		inSrc := filepath.Base(filepath.Dir(path)) == "src" && (ext == ".c" || ext == ".h" || ext == ".rs" || ext == ".zig")
 		// a README explains an example, a .rego file is a Rego plugin's source,
-		// and jsonlists/main.go is the one runnable Go demo (a driver program,
-		// not configuration)
-		doc := ext == ".md" || ext == ".rego" || filepath.ToSlash(path) == "../../examples/fabric/jsonlists/main.go"
+		// and an example's main.go is its runnable Go driver (a program, not
+		// configuration)
+		doc := ext == ".md" || ext == ".rego" || (filepath.Base(path) == "main.go" && filepath.Dir(filepath.Dir(path)) == root)
 		if ext != ".bcl" && ext != ".wasm" && !inSrc && !doc {
 			t.Errorf("%s: examples contain only .bcl files (plugin modules with their sources, Rego policies, READMEs)", path)
 			return nil

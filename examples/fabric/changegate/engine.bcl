@@ -1,0 +1,30 @@
+# Production change gate.
+#
+# Engineers ship changes to production. Whether a change may go out depends on
+# who is asking, who owns the service, the shape of the change itself, the day
+# and hour, and whether other people have signed off. The risk assessment is a
+# Rego policy (the platform team already maintains it as Rego, and uses it in
+# other tools); everything else is ordinary fabric rules around it.
+
+engine "changegate" {
+  types strict
+  # Monday afternoon, outside the weekly freeze. Scenarios move the clock.
+  clock 2026-12-07T14:05:00Z
+}
+
+obligation "audit_change" {
+  type audit
+  level "full"
+}
+
+obligation "notify_oncall" {
+  type notify
+}
+
+obligation "require_mfa" {
+  type step_up
+}
+
+obligation "open_approval_request" {
+  type approval
+}
