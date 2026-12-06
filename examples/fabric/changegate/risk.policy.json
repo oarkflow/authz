@@ -1,0 +1,33 @@
+{
+  "rules": [
+    {
+      "when": "is_frozen(input.environment, request.time, config.freeze_from_hour)",
+      "answer": {
+        "status": "fail",
+        "detail": "production is frozen",
+        "hint": "the weekly freeze runs from Friday 15:00 UTC to Monday; ask the release manager for an exception"
+      }
+    },
+    {
+      "when": "risk_score(input.tier, input.touches_schema, input.lines_changed) < 3",
+      "answer": {"status": "pass", "detail": "risk is low"}
+    },
+    {
+      "when": "risk_score(input.tier, input.touches_schema, input.lines_changed) < 5 && config.max_class == \"medium\"",
+      "answer": {"status": "challenge", "detail": "risk is medium", "hint": "confirm with a second factor", "obligations": ["require_mfa"]}
+    },
+    {
+      "when": "risk_score(input.tier, input.touches_schema, input.lines_changed) < 5 && config.max_class == \"high\"",
+      "answer": {"status": "pass", "detail": "risk is medium"}
+    },
+    {
+      "when": "config.max_class == \"high\"",
+      "answer": {"status": "pass", "detail": "risk is high"}
+    }
+  ],
+  "default": {
+    "status": "fail",
+    "detail": "risk exceeds this path's limit",
+    "hint": "this needs the reviewed path: two SRE approvals"
+  }
+}

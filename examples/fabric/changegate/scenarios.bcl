@@ -7,7 +7,7 @@ scenario "a low-risk change by the owning team goes straight out" {
     effect allow
     clause "fast-path"
     obligations ["audit_change"]
-    detail_contains "risk low (score 1: tier-3 service)"
+    detail_contains "risk is low"
   }
 }
 
@@ -17,7 +17,7 @@ scenario "a medium-risk change asks for a second factor" {
     effect challenge
     clause "fast-path"
     obligations ["require_mfa"]
-    detail_contains "230 lines changed"
+    detail_contains "risk is medium"
   }
 }
 
@@ -26,7 +26,7 @@ scenario "a high-risk change nobody has reviewed yet is refused, and says why" {
   expect {
     effect deny
     needs ["risk-fast-path"]
-    detail_contains "risk high (score 7: 640 lines changed, database migration, tier-1 service)"
+    detail_contains "risk is high"
   }
 }
 
@@ -46,7 +46,7 @@ scenario "with two SRE approvals the high-risk change is allowed, and on-call is
     effect allow
     clause "reviewed"
     obligations ["audit_change", "notify_oncall"]
-    detail_contains "risk high (score 7"
+    detail_contains "risk is high"
   }
 }
 

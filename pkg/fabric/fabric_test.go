@@ -136,12 +136,12 @@ func TestOnlyBCL(t *testing.T) {
 		// plugins are compiled modules, and the sources they come from sit in
 		// a src directory beside them; everything else is BCL
 		inSrc := filepath.Base(filepath.Dir(path)) == "src" && (ext == ".c" || ext == ".h" || ext == ".rs" || ext == ".zig")
-		// a README explains an example, a .rego file is a Rego plugin's source,
+		// a README explains an example, a JSON file is a local policy module,
 		// and an example's main.go is its runnable Go driver (a program, not
 		// configuration)
-		doc := ext == ".md" || ext == ".rego" || (filepath.Base(path) == "main.go" && filepath.Dir(filepath.Dir(path)) == root)
+		doc := ext == ".md" || ext == ".json" || (filepath.Base(path) == "main.go" && filepath.Dir(filepath.Dir(path)) == root)
 		if ext != ".bcl" && ext != ".wasm" && !inSrc && !doc {
-			t.Errorf("%s: examples contain only .bcl files (plugin modules with their sources, Rego policies, READMEs)", path)
+			t.Errorf("%s: examples contain only .bcl files, plugin modules, policy JSON, READMEs and drivers", path)
 			return nil
 		}
 		if ext != ".bcl" {

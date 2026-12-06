@@ -275,7 +275,7 @@ func TestPluginLoadTimeChecks(t *testing.T) {
 		{"not a module", "plugin \"p\" {\n runtime \"wasm\"\n module \"pass.sh\"\n}", "malformed"},
 		{"no abi", "plugin \"p\" {\n runtime \"wasm\"\n module \"noabi.wasm\"\n}", "alloc"},
 		{"no runtime", "plugin \"p\" {\n module \"echo.wasm\"\n}", "needs `runtime`"},
-		{"rego", "plugin \"p\" {\n runtime \"rego\"\n}", "fabric/rego"},
+		{"policy", "plugin \"p\" {\n runtime \"policy\"\n}", "fabric/policy"},
 		{"typo", "plugin \"p\" {\n runtime \"wasm\"\n module \"echo.wasm\"\n fule 3\n}", "unknown key"},
 		{"unknown plugin in rule", "plugin \"p\" {\n runtime \"wasm\"\n module \"echo.wasm\"\n}", "unknown plugin"},
 	}

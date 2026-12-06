@@ -1,11 +1,8 @@
-# The risk assessment is Rego. It is evaluated inside the engine, with no
-# network access, and pinned by hash so that a change to the policy is a
-# reviewed change to this file.
+# The risk assessment uses the local policy runtime and is pinned by hash.
 plugin "change-risk" {
-  runtime "rego"
-  module  "risk.rego"
-  sha256  "551c1ab2798a0b6c5394d6a8ef50efa1d0fd7d072771a23a6f53165e32359f48"
-  query   "data.changegate.decision"
+  runtime "policy"
+  module  "risk.policy.json"
+  sha256  "f2bdc5e5938bca58608f3ea89fa17d920c172c2e98390f11d804b4859ef584be"
   timeout 500ms
   config {
     # Friday from 15:00 UTC and the whole weekend are frozen for production

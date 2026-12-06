@@ -17,8 +17,9 @@ go run ./cmd/fabric test    examples/fabric/hospital     # 23 self-checking scen
 go run ./cmd/fabric test    examples/fabric/documents    # 12 more, incl. string expressions
 go run ./cmd/fabric check   examples/fabric/hospital read-chart -set user=u:rao -set patient=8841
 go run ./cmd/fabric params  examples/fabric/hospital     # what you can pass
-go run ./cmd/fabric test    examples/fabric/changegate   # a deploy gate with the risk model in Rego
+go run ./cmd/fabric test    examples/fabric/changegate   # a deploy gate with a local policy module
 go run ./cmd/fabric verify  examples/fabric/expenses     # promises proved for all facts; see expenses-draft for a change that breaks one
+(cd examples && go run ./fabric/expenses-api)           # the expense policy behind an fh HTTP service (middleware: examples/fhfabric)
 (cd examples && go run ./fabric/docshare -dir fabric/docshare)   # a document list as one SQL query
 go run ./cmd/fabric verify  examples/fabric/hospital     # prove the invariants
 go run ./cmd/fabric lint    examples/fabric/hospital     # smells, incl. unsatisfiable conditions
@@ -651,11 +652,11 @@ What is still not done, and why:
   writes at a time (the files are locked); large or shared state belongs behind a
   `Source`.
 - **Plugins:** `runtime wasm` runs a module in the built-in interpreter
-  (`pkg/fabric/wasm`), alongside `process` and `http`. `runtime rego` runs a Rego
-  policy in-process through the Open Policy Agent library once the host imports
-  `github.com/oarkflow/authz/pkg/fabric/rego` (the `fabric` command does); the
-  network and environment builtins are removed. It is a separate package so that
-  users of the core do not compile OPA.
+  (`pkg/fabric/wasm`), alongside `process` and `http`. Importing
+  `github.com/oarkflow/authz/pkg/fabric/policy` registers `runtime policy`, a
+  JSON rule list evaluated with BCL expressions and local `risk_score` and
+  `is_frozen` helpers. Conditions use the `input`, `request` and `config`
+  objects; the first matching rule returns its configured answer.
 - **The solver** (`Satisfiable`, `Tautology`, `Implies`, lint, verify) is exact for
   comparisons with constants, counted groups, text constraints (`matches`, `glob`,
   `starts_with`, `ends_with`, `contains`, `empty`, `len`, `lower`, `upper`, `trim`,

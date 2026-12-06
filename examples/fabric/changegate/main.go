@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"github.com/oarkflow/authz/pkg/fabric"
-	_ "github.com/oarkflow/authz/pkg/fabric/rego" // adds runtime "rego"
+	_ "github.com/oarkflow/authz/pkg/fabric/policy" // adds runtime "policy"
 )
 
 func main() {

@@ -1,11 +1,12 @@
-# changegate: a production deploy gate, with the risk model in Rego
+# changegate: a production deploy gate with a local policy module
 
 **The situation.** Engineers ship changes to production. A platform team decides
 who may deploy what, and they have strong views on risk: a tiny change to an
 internal wiki should not wait for anyone, a database migration on the payments
 API should need two SREs, and nothing goes out on a Friday evening. The risk model
-already exists as Rego, because the same team uses it in their CI. This example
-keeps that Rego as it is and wraps it with the rest of the access decision.
+is implemented in a small JSON policy module evaluated by Fabric's local policy
+runtime. The module uses BCL expressions and does not require an external policy
+engine.
 
 ## What decides what
 
@@ -14,43 +15,42 @@ keeps that Rego as it is and wraps it with the rest of the access decision.
 | Is this person an engineer or SRE? | `rbac` rule | a role check |
 | Is it their team's service? | `expr` rule `subject.team == resource.owner_team` | two fields compared |
 | Is there a real ticket and a rollback plan? | `condition` rule (regex `^CHG-[0-9]{5}$`) | the change record |
-| How risky is the change, and is production frozen? | **Rego** (`risk.rego`) | the platform team's own model |
+| How risky is the change, and is production frozen? | **Local policy** (`risk.policy.json`) | ordered expressions with configured answers |
 | Have two SREs signed off? | `approval` rule, quorum 2, expires in 4h | human sign-off |
 | Is the account suspended? | deny clause, outranks everything | hard stop |
 
 Two clauses combine them:
 
-* `fast-path`: engineer, owner, ticket, and the Rego says **low** (allow) or
+* `fast-path`: engineer, owner, ticket, and the policy says **low** (allow) or
   **medium** (allow after a second factor, `challenge`).
-* `reviewed`: the same, but Rego accepts up to **high**, and two SREs must have
+* `reviewed`: the same, but the policy accepts up to **high**, and two SREs must have
   approved. Until they do, the answer is `pending` and an approval request opens.
 
-The same `risk.rego` serves both clauses. Each rule hands it a different
+The same `risk.policy.json` serves both clauses. Each rule hands it a different
 `config { max_class ... }`.
 
-## The Rego policy
+## The local policy
 
-`risk.rego` adds up independent reasons ("tier-1 service", "database migration",
-"640 lines changed"), maps the score to low/medium/high, and checks the freeze
-window from the request's own clock (`input.request.time`). Its answer is an
-object (`status`, `detail`, `hint`, `obligations`), so the engineer sees exactly
-why:
+`risk.policy.json` contains ordered BCL expressions with answers (`status`,
+`detail`, `hint`, `obligations`). The local runtime provides `risk_score` and
+`is_frozen` helpers; it reads the request clock and applies the production
+freeze window. The custom module has no network or environment access. Example
+answers tell the engineer what happened:
 
 ```
-risk high (score 7: 640 lines changed, database migration, tier-1 service)
+risk is high
 hint: this needs the reviewed path: two SRE approvals
 ```
 
 and on a Friday evening:
 
 ```
-risk low (score 1: tier-3 service), and production is frozen
+risk is low, and production is frozen
 hint: the weekly freeze runs from Friday 15:00 UTC to Monday; ask the release manager for an exception
 ```
 
-The plugin is sandboxed (in-process, no network, no environment) and pinned by
-`sha256` in `plugins.bcl`: changing the risk model is a reviewed change to this
-file as well.
+The module is pinned by `sha256` in `plugins.bcl`: changing the risk model is a
+reviewed change to this file as well.
 
 ## Run it
 
@@ -108,7 +108,7 @@ Not just that these scenarios pass: that **no possible facts** break the promise
 ```go
 import (
     "github.com/oarkflow/authz/pkg/fabric"
-    _ "github.com/oarkflow/authz/pkg/fabric/rego" // adds runtime "rego"
+    _ "github.com/oarkflow/authz/pkg/fabric/policy" // adds runtime "policy"
 )
 
 sys, _ := fabric.LoadDir("examples/fabric/changegate")

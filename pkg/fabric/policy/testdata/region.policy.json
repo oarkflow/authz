@@ -1,0 +1,9 @@
+{
+  "rules": [
+    {
+      "when": "input.region == \"eu\" || input.region == \"us\"",
+      "answer": {"status": "pass", "detail": "region allowed"}
+    }
+  ],
+  "default": {"status": "fail", "detail": "not an allowed region"}
+}

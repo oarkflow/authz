@@ -47,7 +47,7 @@ policy "prod-deploy" {
     }
   }
 
-  # --- risk, decided by Rego -------------------------------------------------
+  # --- risk, decided by the local policy module ------------------------------
 
   # Fast path: low risk goes straight out, medium asks for a second factor,
   # high is refused here.

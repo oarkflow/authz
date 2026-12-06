@@ -79,8 +79,8 @@ type PluginSpec struct {
 	URL        string
 	AllowHosts []string
 
-	// rego (and any registered runtime): Module is the source file and Query
-	// the entry point, e.g. "data.fabric.decision".
+	// policy: Module is the JSON policy file. Query remains available to custom
+	// registered runtimes that need an entry-point name.
 	Query string
 
 	Timeout time.Duration
@@ -177,7 +177,11 @@ func (e *Engine) AddPlugin(spec PluginSpec, module []byte) error {
 		mk := runtimes[spec.Runtime]
 		rtMu.RUnlock()
 		if mk == nil {
-			return fmt.Errorf("plugin %q: unknown runtime %q (wasm, process, http%s; Rego needs `import _ \"github.com/oarkflow/authz/pkg/fabric/rego\"`)", spec.Name, spec.Runtime, registeredRuntimes())
+			importHint := "import the matching runtime package"
+			if spec.Runtime == "policy" {
+				importHint = `import _ "github.com/oarkflow/authz/pkg/fabric/policy"`
+			}
+			return fmt.Errorf("plugin %q: unknown runtime %q (wasm, process, http%s; %s)", spec.Name, spec.Runtime, registeredRuntimes(), importHint)
 		}
 		if module == nil && spec.Module != "" {
 			path, err := confine(opts.Dir, spec.Module)

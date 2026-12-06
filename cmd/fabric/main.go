@@ -29,7 +29,7 @@ package main
 import (
 	"context"
 	"fmt"
-	_ "github.com/oarkflow/authz/pkg/fabric/rego"
+	_ "github.com/oarkflow/authz/pkg/fabric/policy"
 	"os"
 	"strings"
 

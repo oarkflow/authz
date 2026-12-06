@@ -3,8 +3,8 @@
 # Engineers ship changes to production. Whether a change may go out depends on
 # who is asking, who owns the service, the shape of the change itself, the day
 # and hour, and whether other people have signed off. The risk assessment is a
-# Rego policy (the platform team already maintains it as Rego, and uses it in
-# other tools); everything else is ordinary fabric rules around it.
+# JSON module evaluated by Fabric's local policy runtime; everything else is
+# ordinary fabric rules around it.
 
 engine "changegate" {
   types strict
