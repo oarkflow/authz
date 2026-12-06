@@ -1,0 +1,55 @@
+subject "u:ann" {
+  attrs {
+    limit 10000
+  }
+}
+
+resource "payment:p1" {
+  attrs {
+    amount 2500
+    beneficiary_iban "DE89 3704 0044 0532 0130 00"
+    country "DE"
+  }
+}
+
+# one digit off: the checksum fails
+resource "payment:p2" {
+  attrs {
+    amount 2500
+    beneficiary_iban "DE89 3704 0044 0532 0130 01"
+    country "DE"
+  }
+}
+
+# a valid British IBAN on a payment declared as German
+resource "payment:p3" {
+  attrs {
+    amount 400
+    beneficiary_iban "GB82 WEST 1234 5698 7654 32"
+    country "DE"
+  }
+}
+
+# a valid IBAN, but over the limit
+resource "payment:p4" {
+  attrs {
+    amount 25000
+    beneficiary_iban "DE89 3704 0044 0532 0130 00"
+    country "DE"
+  }
+}
+
+# no beneficiary recorded
+resource "payment:p5" {
+  attrs {
+    amount 100
+  }
+}
+
+# no declared country: any valid IBAN will do
+resource "payment:p6" {
+  attrs {
+    amount 100
+    beneficiary_iban "GB82 WEST 1234 5698 7654 32"
+  }
+}

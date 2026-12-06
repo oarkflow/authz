@@ -1,0 +1,22 @@
+param user string {
+  required true
+  description "id of the principal asking, for example u:ann"
+}
+
+param document string {
+  required true
+  description "document id, for example d1"
+}
+
+param action string {
+  default "read"
+}
+
+request "access" {
+  subject context("user")
+  action context("action")
+  resource {
+    type "document"
+    id context("document")
+  }
+}

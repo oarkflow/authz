@@ -1,0 +1,86 @@
+scenario "ann may read the paperback" {
+  request {
+    subject "u:ann"
+    action "read"
+    resource "product:p1"
+  }
+  expect {
+    effect allow
+  }
+}
+
+scenario "the console is out of bob's budget" {
+  request {
+    subject "u:bob"
+    action "read"
+    resource "product:p2"
+  }
+  expect {
+    effect deny
+    needs ["affordable"]
+  }
+}
+
+# The same policy as a query, for three databases.
+
+scenario "postgres: everything pushes down, including the list quantifier" {
+  filter {
+    subject "u:ann"
+    action "read"
+    resource_type "product"
+    dialect "postgres"
+  }
+  expect {
+    complete true
+    sql_contains "unnest(tags) AS el_t"
+  }
+}
+
+scenario "sqlite: no arrays, so the list rule is opaque and rows must be re-checked" {
+  filter {
+    subject "u:ann"
+    action "read"
+    resource_type "product"
+    dialect "sqlite"
+  }
+  expect {
+    complete false
+    sql_contains "created >= ?"
+  }
+}
+
+scenario "mysql: same, with case-sensitive text comparison" {
+  filter {
+    subject "u:ann"
+    action "read"
+    resource_type "product"
+    dialect "mysql"
+  }
+  expect {
+    complete false
+    sql_contains "price <= ?"
+  }
+}
+
+# Tags kept as rows of a child table (one row per tag) instead of an array
+# column. The mapping tells the generator where they live, and the list rule
+# then pushes down on sqlite and mysql as a correlated subquery.
+
+scenario "sqlite: tags in a child table push the list rule down too" {
+  filter {
+    subject "u:ann"
+    action "read"
+    resource_type "product"
+    dialect "sqlite"
+    table "products"
+    collection "resource.tags" {
+      table "product_tags"
+      parent "product_id"
+      value_column "tag"
+    }
+  }
+  expect {
+    complete true
+    sql_contains "FROM product_tags AS el_t WHERE el_t.product_id = products.id"
+  }
+}

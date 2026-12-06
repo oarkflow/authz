@@ -1,0 +1,14 @@
+fact_schema "subject" {
+  interests string_list
+  budget number
+  country string
+}
+
+fact_schema "resource" {
+  title string
+  tags string_list
+  price number
+  created time
+  region string
+  archived bool
+}

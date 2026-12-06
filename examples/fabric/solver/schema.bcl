@@ -1,0 +1,10 @@
+fact_schema "subject" {
+  quota_kb number
+}
+
+fact_schema "resource" {
+  filename string
+  size_kb number
+  attachments_kb number
+  tags string_list
+}

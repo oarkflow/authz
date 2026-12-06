@@ -1,0 +1,39 @@
+# Fact schemas declare the shape of the data conditions read. Declaring a schema
+# closes its root: a condition that reads a field the schema does not declare is
+# an error (with `types strict`), so a typo such as subject.statuss can never
+# silently evaluate to "not suspended".
+#
+# Types: string, number, bool, time, duration, object, any, string_list,
+# number_list. Nested blocks declare objects.
+
+fact_schema "subject" {
+  status string
+  department string
+  shift {
+    days string_list
+    start string
+    end string
+    tz string
+  }
+}
+
+fact_schema "resource" {
+  patient string
+  sensitivity string
+}
+
+fact_schema "env" {
+  purpose string
+  break_glass bool
+  lockdown bool
+}
+
+fact_schema "device" {
+  posture string
+  disk_encrypted bool
+}
+
+fact_schema "session" {
+  id string
+  risk number
+}

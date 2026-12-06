@@ -1,0 +1,125 @@
+policy "doc-access" {
+  version "2"
+  actions ["read", "write", "delete"]
+  resources ["document:*"]
+  combine deny_overrides
+
+  # RBAC: do the subject's roles permit this action on this resource type?
+  rule "role-permits" {
+    kind rbac
+    permission true
+  }
+
+  # ABAC as typed conditions. A check can compare a field with a value or with
+  # another field (`to`). Because they are data, filter mode can push all of
+  # these into a query exactly.
+  rule "same-dept" {
+    kind condition
+    check "dept" {
+      path "resource.department"
+      op "eq"
+      to "subject.department"
+    }
+  }
+
+  rule "owner" {
+    kind condition
+    check "is-owner" {
+      path "resource.owner"
+      op "eq"
+      to "subject.id"
+    }
+  }
+
+  # ACL: direct grants and denials stored as facts.
+  rule "acl-grant" {
+    kind acl
+  }
+
+  rule "is-secret" {
+    kind condition
+    check "secret" {
+      path "resource.classification"
+      op "eq"
+      value "secret"
+    }
+  }
+
+  rule "cleared" {
+    kind condition
+    check "top-clearance" {
+      path "subject.clearance"
+      op "eq"
+      value "top"
+    }
+  }
+
+  clause "secret-needs-clearance" {
+    effect deny
+    require {
+      all "secret-and-uncleared" {
+        rules [is-secret]
+        none "uncleared" {
+          rules [cleared]
+        }
+      }
+    }
+    reason "secret documents need top clearance"
+  }
+
+  clause "permitted" {
+    effect allow
+    require {
+      all "permitted" {
+        rules [role-permits]
+        some "reach" {
+          rules [same-dept, owner, acl-grant]
+        }
+      }
+    }
+  }
+
+  always ["audit_std"]
+
+  # Conditions can also be written as text. This string is parsed at load time
+  # into the same typed tree the blocks above build: it is type-checked against
+  # the schemas, explained check by check, and analysed. (`hour` and `weekday`
+  # read env.time in UTC; `in_cidr` tests an address against networks.)
+  conditional "after-hours-or-offsite" {
+    when `hour(env.time) < 8 or hour(env.time) >= 18 or weekday(env.time) in ["sat", "sun"] or env.ip not_in_cidr ["10.0.0.0/8"]`
+    apply ["flag_after_hours"]
+  }
+
+  conditional "finance-masking" {
+    condition {
+      all "outsider-reads-finance" {
+        check "finance-doc" {
+          path "resource.department"
+          op "eq"
+          value "finance"
+        }
+        check "not-finance-staff" {
+          path "subject.department"
+          op "ne"
+          value "finance"
+        }
+      }
+    }
+    apply ["mask_financials"]
+  }
+
+  invariant "secret-never-without-clearance" {
+    given {
+      is-secret pass
+      cleared fail
+    }
+    never ["allow", "challenge", "pending"]
+  }
+
+  invariant "no-permission-no-access" {
+    given {
+      role-permits fail
+    }
+    never ["allow", "challenge", "pending"]
+  }
+}

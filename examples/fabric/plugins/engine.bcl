@@ -1,0 +1,16 @@
+# A rule kind that is not built in, written outside the engine.
+#
+# Checking an IBAN's mod-97 checksum is awkward to say as a condition, so the
+# deployment delegates it to a plugin: a small WebAssembly module (src/iban.c,
+# built with any wasm32 C compiler) that the engine runs in a sandbox with a
+# fuel budget, a memory cap and a deadline. The module is loaded from this
+# directory, and the policy pins its sha256, so a swapped file is refused.
+
+engine "payments" {
+  clock 2026-12-07T14:05:00Z
+}
+
+obligation "audit_std" {
+  type audit
+  level "standard"
+}

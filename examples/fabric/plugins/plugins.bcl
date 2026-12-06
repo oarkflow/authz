@@ -1,0 +1,8 @@
+plugin "iban" {
+  runtime "wasm"
+  module "iban.wasm"
+  sha256 "6358a99a0ada06b3fe67e88167e2479108b225bea9df90fad2dcac15f854f8b8"
+  fuel 2000000
+  memory_pages 4
+  timeout 200ms
+}

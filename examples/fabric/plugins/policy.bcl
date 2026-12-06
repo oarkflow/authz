@@ -1,0 +1,34 @@
+policy "payment-release" {
+  version "1"
+  actions ["release"]
+  resources ["payment:*"]
+
+  rule "within-limit" {
+    kind expr
+    expr `resource.amount <= subject.limit`
+  }
+
+  # The plugin gets only what is mapped here, read from the request at
+  # decision time. `country` is optional: when the payment names one, the IBAN
+  # must belong to it.
+  rule "valid-beneficiary" {
+    kind plugin
+    via "iban"
+    optional ["country"]
+    input {
+      account "resource.beneficiary_iban"
+      country "resource.country"
+    }
+    hint "the beneficiary account number must be a valid IBAN"
+  }
+
+  clause "release" {
+    effect allow
+    require {
+      all "release" {
+        rules [within-limit, valid-beneficiary]
+      }
+    }
+    obligations ["audit_std"]
+  }
+}

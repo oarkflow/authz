@@ -1,0 +1,9 @@
+fact_schema "subject" {
+  limit number
+}
+
+fact_schema "resource" {
+  amount number
+  beneficiary_iban string
+  country string
+}

@@ -1,0 +1,34 @@
+# Classic models are special cases. This deployment uses only RBAC, ABAC and
+# ACL shapes (no graph, no consent, no signals) and runs on the same engine.
+
+engine "docs" {
+  clock 2026-12-07T14:05:00Z
+}
+
+role "viewer" {
+  permits ["read:document"]
+}
+
+role "editor" {
+  permits ["read:document", "write:document"]
+}
+
+role "admin" {
+  inherits ["editor"]
+  permits ["delete:document"]
+}
+
+obligation "audit_std" {
+  type audit
+  level "standard"
+}
+
+obligation "mask_financials" {
+  type mask
+  fields ["revenue", "salary"]
+}
+
+obligation "flag_after_hours" {
+  type notify
+  team "security-ops"
+}

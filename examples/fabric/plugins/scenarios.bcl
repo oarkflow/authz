@@ -1,0 +1,86 @@
+scenario "a valid German IBAN on a German payment is released" {
+  request {
+    subject "u:ann"
+    action "release"
+    resource "payment:p1"
+  }
+  expect {
+    effect allow
+    obligations ["audit_std"]
+    detail_contains "the IBAN checksum is valid"
+  }
+}
+
+scenario "a wrong check digit is refused, with the plugin's reason" {
+  request {
+    subject "u:ann"
+    action "release"
+    resource "payment:p2"
+  }
+  expect {
+    effect deny
+    needs ["valid-beneficiary"]
+    detail_contains "the IBAN checksum does not match"
+  }
+}
+
+scenario "the plugin sees the declared country through its optional input" {
+  request {
+    subject "u:ann"
+    action "release"
+    resource "payment:p3"
+  }
+  expect {
+    effect deny
+    detail_contains "another country"
+  }
+}
+
+scenario "the limit is an ordinary rule next to the plugin" {
+  request {
+    subject "u:ann"
+    action "release"
+    resource "payment:p4"
+  }
+  expect {
+    effect deny
+    needs ["within-limit"]
+  }
+}
+
+scenario "a missing account makes the plugin rule unknown, which fails closed" {
+  request {
+    subject "u:ann"
+    action "release"
+    resource "payment:p5"
+  }
+  expect {
+    effect deny
+    detail_contains "is not known"
+  }
+}
+
+scenario "without a declared country any valid IBAN passes" {
+  request {
+    subject "u:ann"
+    action "release"
+    resource "payment:p6"
+  }
+  expect {
+    effect allow
+  }
+}
+
+# A plugin cannot become SQL. It reads a column of the row, so the filter is
+# incomplete: the database returns a superset and each row is re-checked.
+scenario "as a query the plugin is left to a re-check" {
+  filter {
+    subject "u:ann"
+    action "release"
+    resource_type "payment"
+  }
+  expect {
+    complete false
+    sql_contains "amount <= ?"
+  }
+}

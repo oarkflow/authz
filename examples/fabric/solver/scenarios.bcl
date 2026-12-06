@@ -1,0 +1,34 @@
+scenario "a numbered report within quota is published" {
+  request {
+    subject "u:ann"
+    action "publish"
+    resource "upload:report-7"
+  }
+  expect {
+    effect allow
+  }
+}
+
+scenario "70 + 30 fits in 100, 90 + 30 does not" {
+  request {
+    subject "u:ann"
+    action "publish"
+    resource "upload:big"
+  }
+  expect {
+    effect deny
+    needs ["fits-quota"]
+  }
+}
+
+scenario "a file that is not report-<n>.pdf is refused" {
+  request {
+    subject "u:ann"
+    action "publish"
+    resource "upload:wrong-name"
+  }
+  expect {
+    effect deny
+    needs ["report-name"]
+  }
+}

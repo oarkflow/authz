@@ -1,0 +1,288 @@
+# Facts: subjects, resources, relationships, consent, shifts, risk signals,
+# approvals and counters. In production most of these arrive from other systems
+# through fact sources; here they are loaded from BCL.
+
+subject "u:rao" {
+  type user
+  roles ["physician"]
+  attrs {
+    department "cardiology"
+    status "active"
+  }
+}
+
+subject "u:kim" {
+  type user
+  roles ["nurse"]
+  attrs {
+    department "cardiology"
+    status "active"
+  }
+}
+
+subject "u:patel" {
+  type user
+  roles ["physician"]
+  attrs {
+    department "neurology"
+    status "active"
+  }
+}
+
+subject "u:lee" {
+  type user
+  roles ["physician"]
+  attrs {
+    department "cardiology"
+    status "suspended"
+  }
+}
+
+subject "u:chen" {
+  type user
+  roles ["nurse"]
+  attrs {
+    department "icu"
+    status "active"
+  }
+}
+
+subject "u:ortiz" {
+  type user
+  roles ["physician"]
+  attrs {
+    department "icu"
+    status "active"
+  }
+}
+
+resource "patient_record:8841" {
+  attrs {
+    patient "p:8841"
+    sensitivity "general"
+  }
+}
+
+resource "patient_record:9001" {
+  attrs {
+    patient "p:9001"
+    sensitivity "psych"
+  }
+}
+
+resource "patient_record:5555" {
+  attrs {
+    patient "p:5555"
+    sensitivity "general"
+  }
+}
+
+resource "patient_record:6006" {
+  attrs {
+    patient "p:6006"
+    sensitivity "general"
+  }
+}
+
+resource "patient_record:7007" {
+  attrs {
+    patient "p:7007"
+    sensitivity "general"
+  }
+}
+
+# Relationships are edge blocks: who or what is related to what.
+edge "rao-cardio" {
+  from "u:rao"
+  rel member_of
+  to "team:cardio"
+}
+
+edge "kim-cardio" {
+  from "u:kim"
+  rel member_of
+  to "team:cardio"
+}
+
+edge "lee-cardio" {
+  from "u:lee"
+  rel member_of
+  to "team:cardio"
+}
+
+edge "patel-neuro" {
+  from "u:patel"
+  rel member_of
+  to "team:neuro"
+}
+
+edge "cardio-8841" {
+  from "team:cardio"
+  rel treats
+  to "p:8841"
+}
+
+edge "cardio-9001" {
+  from "team:cardio"
+  rel treats
+  to "p:9001"
+}
+
+edge "cardio-5555" {
+  from "team:cardio"
+  rel treats
+  to "p:5555"
+}
+
+edge "cardio-6006" {
+  from "team:cardio"
+  rel treats
+  to "p:6006"
+}
+
+edge "neuro-7007" {
+  from "team:neuro"
+  rel treats
+  to "p:7007"
+}
+
+# Consent, per patient. Patient 5555 never consented; 6006 withdrew consent.
+fact "consent-8841" {
+  path "consent"
+  key "p:8841"
+  value {
+    purposes ["treatment", "payment"]
+    revoked false
+  }
+}
+
+fact "consent-9001" {
+  path "consent"
+  key "p:9001"
+  value {
+    purposes ["treatment"]
+    revoked false
+  }
+}
+
+fact "consent-7007" {
+  path "consent"
+  key "p:7007"
+  value {
+    purposes ["treatment"]
+    revoked false
+  }
+}
+
+fact "consent-6006" {
+  path "consent"
+  key "p:6006"
+  value {
+    purposes ["treatment"]
+    revoked true
+  }
+}
+
+# Shifts live with the clinician: days, hours and the zone they are read in.
+fact "shift-rao" {
+  path "subject.shift"
+  key "u:rao"
+  value {
+    days ["mon", "tue", "wed", "thu", "fri"]
+    start "07:00"
+    end "19:00"
+    tz "America/Chicago"
+  }
+}
+
+fact "shift-kim" {
+  path "subject.shift"
+  key "u:kim"
+  value {
+    days ["mon", "tue", "wed", "thu", "fri"]
+    start "07:00"
+    end "19:00"
+    tz "America/Chicago"
+  }
+}
+
+fact "shift-patel" {
+  path "subject.shift"
+  key "u:patel"
+  value {
+    days ["mon", "tue", "wed", "thu", "fri"]
+    start "07:00"
+    end "19:00"
+    tz "America/Chicago"
+  }
+}
+
+# Session risk signals from the risk service: value, confidence and age.
+fact "risk-s77" {
+  path "session.risk"
+  key "s-77"
+  value 0.31
+  confidence 0.93
+  age "12s"
+  source "risk-svc"
+}
+
+fact "risk-s88" {
+  path "session.risk"
+  key "s-88"
+  value 0.65
+  confidence 0.91
+  age "9s"
+  source "risk-svc"
+}
+
+fact "risk-s99" {
+  path "session.risk"
+  key "s-99"
+  value 0.91
+  confidence 0.95
+  age "4s"
+  source "risk-svc"
+}
+
+fact "risk-stale" {
+  path "session.risk"
+  key "s-stale"
+  value 0.10
+  confidence 0.95
+  age "10m"
+  source "risk-svc"
+}
+
+fact "risk-fuzzy" {
+  path "session.risk"
+  key "s-fuzzy"
+  value 0.10
+  confidence 0.50
+  age "5s"
+  source "risk-svc"
+}
+
+# Break-glass: Dr. Patel is not on the cardiology care team. One approver has
+# signed off so far, so the emergency rule is pending.
+approval "ap-1" {
+  requester "u:patel"
+  action "read"
+  resource "patient_record:8841"
+  approver "u:chen"
+  role "charge_nurse"
+  granted 2026-12-07T13:50:00Z
+}
+
+# History: Kim has already read 40 records this hour.
+counter "reads-kim" {
+  name "phi_reads"
+  key "u:kim"
+  count 40
+}
+
+counter "reads-rao" {
+  name "phi_reads"
+  key "u:rao"
+  count 12
+}

@@ -1,0 +1,52 @@
+subject "u:ann" {
+  attrs {
+    clearance 3
+  }
+}
+
+subject "u:bob" {
+  attrs {
+    clearance 1
+  }
+}
+
+resource "dataset:press-kit" {
+  attrs {
+    region "eu"
+    classification "public"
+  }
+}
+
+resource "dataset:public-asia" {
+  attrs {
+    region "apac"
+    classification "public"
+  }
+}
+
+resource "dataset:payroll" {
+  attrs {
+    region "eu"
+    classification "restricted"
+    certs {
+      _0 { name "iso27001" level 2 }
+      _1 { name "soc2"     level 3 }
+    }
+  }
+}
+
+resource "dataset:payroll-weak" {
+  attrs {
+    region "eu"
+    classification "restricted"
+    certs {
+      _0 { name "iso27001" level 2 }
+    }
+  }
+}
+
+resource "dataset:unlabelled" {
+  attrs {
+    region "eu"
+  }
+}

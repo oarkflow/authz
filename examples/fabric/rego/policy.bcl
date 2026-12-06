@@ -1,0 +1,28 @@
+policy "data-export" {
+  version "1"
+  actions ["export"]
+  resources ["dataset:*"]
+
+  # The rule hands the plugin only what is listed here. `certs` is optional:
+  # without it the Rego policy simply finds no certification.
+  rule "export-allowed" {
+    kind plugin
+    via "export-rules"
+    optional ["certs", "classification"]
+    input {
+      region         "resource.region"
+      classification "resource.classification"
+      certs          "resource.certs"
+      clearance      "subject.clearance"
+    }
+    hint "see export.rego for the rules"
+  }
+
+  clause "export" {
+    effect allow
+    require {
+      rules [export-allowed]
+    }
+    obligations ["audit_std"]
+  }
+}

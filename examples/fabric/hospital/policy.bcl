@@ -1,0 +1,255 @@
+# Clinical record access.
+#
+# One policy spans five different shapes of authorization, because every one of
+# them is just a rule over facts:
+#   rbac      is-clinician       (roles)
+#   graph     treating           (ReBAC: member_of* treats)
+#   consent   has-consent        (a consent record per patient and purpose)
+#   temporal  on-shift           (a shift fact, in the clinician's time zone)
+#   condition device-ok          (ABAC: a typed condition tree, not a string)
+#   counter   quota              (history: reads per hour)
+#   signal    risk               (a fresh, confident risk score, banded)
+#   approval  emergency          (break-glass: two distinct approvers)
+
+param phi_quota int {
+  default 40
+  description "reads per clinician per hour"
+}
+
+param risk_low number {
+  default 0.5
+  description "risk below this passes outright"
+}
+
+param risk_elevated number {
+  default 0.8
+  description "risk below this asks for step-up; at or above it is denied"
+}
+
+param lease_ttl string {
+  default "5m"
+}
+
+policy "phi-read" {
+  tenant "hospital-a"
+  version "14"
+  priority 100
+  actions ["read"]
+  resources ["patient_record:*"]
+  combine deny_overrides
+  default deny
+
+  rule "suspended" {
+    kind condition
+    check "is-suspended" {
+      path "subject.status"
+      op "eq"
+      value "suspended"
+    }
+  }
+
+  rule "is-clinician" {
+    kind rbac
+    any ["physician", "nurse"]
+  }
+
+  rule "treating" {
+    kind graph
+    from "subject.id"
+    to "resource.patient"
+    path "member_of* treats"
+    max_hops 3
+  }
+
+  rule "has-consent" {
+    kind consent
+    subject "resource.patient"
+    purpose "env.purpose"
+  }
+
+  rule "on-shift" {
+    kind temporal
+    from_fact "subject.shift"
+  }
+
+  rule "device-ok" {
+    kind condition
+    all "device" {
+      check "posture" {
+        path "device.posture"
+        op "eq"
+        value "managed"
+        hint "use a managed device"
+      }
+      check "encrypted" {
+        path "device.disk_encrypted"
+        op "is_true"
+        hint "enable disk encryption"
+      }
+    }
+  }
+
+  rule "quota" {
+    kind counter
+    name "phi_reads"
+    key "subject.id"
+    window "1h"
+    limit context.int("phi_quota")
+  }
+
+  rule "risk" {
+    kind signal
+    path "session.risk"
+    key "session.id"
+    fresh "60s"
+    min_confidence 0.8
+    band "low" {
+      below context.float("risk_low")
+      status pass
+    }
+    band "elevated" {
+      below context.float("risk_elevated")
+      status challenge
+      obligations ["require_mfa"]
+      hint "complete step-up authentication"
+    }
+  }
+
+  rule "emergency" {
+    kind approval
+    quorum 2
+    roles ["charge_nurse", "on_call_attending"]
+    ttl "30m"
+    invoke "env.break_glass"   # pending only once someone has asked for it
+    on_pending ["open_approval_request"]   # only while the request is in flight
+  }
+
+  # --- the algebra: clauses combine rule outcomes ---------------------------
+
+  clause "hard-stop" {
+    effect deny
+    require {
+      rules [suspended]
+    }
+    reason "principal is suspended"
+  }
+
+  clause "standard" {
+    effect allow
+    require {
+      all "every-gate" {
+        rules [is-clinician, treating, has-consent, on-shift, device-ok, quota, risk]
+      }
+    }
+  }
+
+  clause "break-glass" {
+    effect allow
+    require {
+      all "emergency-path" {
+        rules [is-clinician, emergency]
+      }
+    }
+    obligations ["notify_privacy", "review_24h", "mask_ssn"]
+  }
+
+  # --- obligations ----------------------------------------------------------
+
+  always ["audit_full", "watermark"]
+
+  conditional "psych-masking" {
+    condition {
+      check "is-psych" {
+        path "resource.sensitivity"
+        op "eq"
+        value "psych"
+      }
+    }
+    apply ["mask_psych"]
+  }
+
+  # --- lease: how long an allow lasts and what revokes it early --------------
+
+  lease {
+    ttl "${context.lease_ttl}"
+    revoke_on [
+      "consent.changed",
+      "member_of.changed",
+      "treats.changed",
+      "session.risk >= 0.8",
+      "subject.status == \"suspended\""
+    ]
+  }
+
+  # --- invariants: checked by the static verifier over ALL rule outcomes ----
+
+  invariant "suspended-never-allowed" {
+    given {
+      suspended pass
+    }
+    never ["allow", "challenge", "pending"]
+  }
+
+  # Proved over the *conditions*, for all facts: whatever the other rules say,
+  # no allow clause can apply while subject.status is "suspended", because the
+  # hard-stop clause outranks them.
+  invariant "suspended-never-allowed-by-any-facts" {
+    assume {
+      check "is-suspended" {
+        path "subject.status"
+        op "eq"
+        value "suspended"
+      }
+    }
+    never ["allow"]
+  }
+
+  invariant "unreadable-suspension-fails-closed" {
+    given {
+      suspended unknown
+    }
+    never ["allow", "challenge", "pending"]
+  }
+
+  invariant "no-clinician-no-access" {
+    given {
+      is-clinician fail
+    }
+    never ["allow", "challenge", "pending"]
+  }
+
+  invariant "no-access-without-consent-or-emergency" {
+    given {
+      has-consent fail
+      emergency fail
+    }
+    never ["allow", "challenge", "pending"]
+  }
+}
+
+# A deny-only policy at the parent tenant: it applies to every hospital in the
+# health system through the tenant hierarchy.
+policy "system-lockdown" {
+  tenant "health-system"
+  version "3"
+  priority 1000
+  actions ["*"]
+  resources ["*"]
+
+  rule "lockdown" {
+    kind condition
+    check "locked" {
+      path "env.lockdown"
+      op "is_true"
+      missing "fail"   # no flag means no lockdown; the default (unknown) would deny everyone
+    }
+  }
+
+  clause "freeze" {
+    effect deny
+    require {
+      rules [lockdown]
+    }
+    reason "system-wide lockdown is active"
+  }
+}

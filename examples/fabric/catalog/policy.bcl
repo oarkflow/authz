@@ -1,0 +1,45 @@
+policy "catalog-read" {
+  version "1"
+  actions ["read"]
+  resources ["product:*"]
+
+  # not archived: a missing flag means "not archived"
+  rule "live" {
+    kind condition
+    none "archived" {
+      check "is-archived" {
+        path "resource.archived"
+        op "is_true"
+        missing "fail"
+      }
+    }
+  }
+
+  # the product carries a tag the subject is interested in (a quantifier over a
+  # list column, written as text)
+  rule "interesting" {
+    kind expr
+    expr `some t in resource.tags (t in subject.interests)`
+  }
+
+  # arithmetic: up to 1.5 times the subject's budget
+  rule "affordable" {
+    kind expr
+    expr `resource.price <= subject.budget * 1.5`
+  }
+
+  # time: listed within the last 30 days
+  rule "fresh" {
+    kind expr
+    expr `resource.created within_last 30d`
+  }
+
+  clause "visible" {
+    effect allow
+    require {
+      all "browse" {
+        rules [live, interesting, affordable, fresh]
+      }
+    }
+  }
+}

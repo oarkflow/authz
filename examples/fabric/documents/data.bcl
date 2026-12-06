@@ -1,0 +1,61 @@
+subject "u:ann" {
+  roles ["editor"]
+  attrs {
+    department "finance"
+  }
+}
+
+subject "u:bob" {
+  roles ["viewer"]
+  attrs {
+    department "engineering"
+  }
+}
+
+subject "u:cat" {
+  roles ["admin"]
+  attrs {
+    department "engineering"
+    clearance "top"
+  }
+}
+
+resource "document:d1" {
+  attrs {
+    department "finance"
+    owner "u:ann"
+    classification "internal"
+  }
+}
+
+resource "document:d2" {
+  attrs {
+    department "engineering"
+    owner "u:bob"
+    classification "secret"
+  }
+}
+
+resource "document:d3" {
+  attrs {
+    department "finance"
+    owner "u:zed"
+    classification "internal"
+  }
+}
+
+# ACLs: bob may read d3 although he is in another department; viewers may
+# never delete anything.
+acl "a1" {
+  subject "u:bob"
+  action "read"
+  resource "document:d3"
+  effect allow
+}
+
+acl "a2" {
+  subject "role:viewer"
+  action "delete"
+  resource "document:*"
+  effect deny
+}

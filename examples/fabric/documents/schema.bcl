@@ -1,0 +1,14 @@
+fact_schema "subject" {
+  department string
+  clearance string
+}
+
+fact_schema "resource" {
+  department string
+  owner string
+  classification string
+}
+
+fact_schema "env" {
+  ip string
+}

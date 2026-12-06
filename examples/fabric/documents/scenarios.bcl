@@ -1,0 +1,165 @@
+scenario "owner in the same department reads" {
+  request {
+    subject "u:ann"
+    action "read"
+    resource "document:d1"
+  }
+  expect {
+    effect allow
+    clause "permitted"
+    obligations ["audit_std"]
+    no_obligations ["mask_financials"]
+  }
+}
+
+scenario "an ACL grant crosses departments, and finance data is masked" {
+  request {
+    subject "u:bob"
+    action "read"
+    resource "document:d3"
+  }
+  expect {
+    effect allow
+    obligations ["audit_std", "mask_financials"]
+  }
+}
+
+scenario "a viewer cannot write even with an ACL grant" {
+  request {
+    subject "u:bob"
+    action "write"
+    resource "document:d3"
+  }
+  expect {
+    effect deny
+    needs ["role-permits"]
+  }
+}
+
+scenario "secret document without clearance is a prohibition" {
+  request {
+    subject "u:bob"
+    action "read"
+    resource "document:d2"
+  }
+  expect {
+    effect deny
+    clause "secret-needs-clearance"
+    blocked true
+  }
+}
+
+scenario "an admin with clearance reads a secret document" {
+  request {
+    subject "u:cat"
+    action "read"
+    resource "document:d2"
+  }
+  expect {
+    effect allow
+    clause "permitted"
+  }
+}
+
+scenario "delete is limited to admins" {
+  request {
+    subject "u:ann"
+    action "delete"
+    resource "document:d1"
+  }
+  expect {
+    effect deny
+    needs ["role-permits"]
+  }
+}
+
+scenario "listing documents partially evaluates to a query" {
+  filter {
+    subject "u:ann"
+    action "read"
+    resource_type "document"
+  }
+  expect {
+    # every rule is a typed condition (or an ACL), so the whole policy reduces
+    # to one exact query: no row has to be re-checked.
+    complete true
+    sql_contains "department = ?"
+    args ["finance", "u:ann", "secret"]
+  }
+}
+
+scenario "who can read document d3" {
+  who_can {
+    subject "x"
+    action "read"
+    resource "document:d3"
+  }
+  expect {
+    subjects ["u:ann", "u:bob"]
+  }
+}
+
+# --- conditions written as text -------------------------------------------------
+
+scenario "a string-expression condition fires at the weekend" {
+  request {
+    subject "u:ann"
+    action "read"
+    resource "document:d1"
+    env {
+      time 2026-12-05T10:00:00Z
+      ip "10.4.4.4"
+    }
+  }
+  expect {
+    effect allow
+    obligations ["flag_after_hours"]
+  }
+}
+
+scenario "the same expression stays quiet on a weekday from the office network" {
+  request {
+    subject "u:ann"
+    action "read"
+    resource "document:d1"
+    env {
+      time 2026-12-07T10:00:00Z
+      ip "10.4.4.4"
+    }
+  }
+  expect {
+    effect allow
+    no_obligations ["flag_after_hours"]
+  }
+}
+
+scenario "an address outside the office network trips it even on a weekday" {
+  request {
+    subject "u:ann"
+    action "read"
+    resource "document:d1"
+    env {
+      time 2026-12-07T10:00:00Z
+      ip "203.0.113.9"
+    }
+  }
+  expect {
+    effect allow
+    obligations ["flag_after_hours"]
+  }
+}
+
+scenario "an unknown condition applies the obligation, because obligations are restrictions" {
+  request {
+    subject "u:ann"
+    action "read"
+    resource "document:d1"
+    env {
+      time 2026-12-07T10:00:00Z
+    }
+  }
+  expect {
+    effect allow
+    obligations ["flag_after_hours"]
+  }
+}

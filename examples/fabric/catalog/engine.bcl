@@ -1,0 +1,7 @@
+# A catalog of products. It shows conditions that read lists, times and text, and
+# how the same policy becomes a query for different databases.
+
+engine "catalog" {
+  types strict
+  clock 2026-12-07T14:05:00Z
+}

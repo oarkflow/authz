@@ -1,0 +1,86 @@
+# Request templates. Nothing about a request is written into this file: the
+# caller passes values at execution time and BCL fills the placeholders.
+#
+#   fabric check examples/fabric/hospital read-chart \
+#       -set user=u:rao -set patient=8841
+#
+# `param` declares an input (its type, whether it is required, its default).
+# Placeholders are BCL's own: context("name"), context.bool("name") and
+# "${context.name}" inside strings.
+
+param user string {
+  required true
+  description "id of the principal asking, for example u:rao"
+}
+
+param patient string {
+  required true
+  description "patient record id, for example 8841"
+}
+
+param action string {
+  default "read"
+  description "what the principal wants to do"
+}
+
+param tenant string {
+  default "hospital-a"
+}
+
+param purpose string {
+  default "treatment"
+  description "purpose of use, checked against the patient's consent"
+}
+
+param session string {
+  default "s-77"
+  description "session id, used to look up its risk signal"
+}
+
+param device_posture string {
+  default "managed"
+}
+
+param disk_encrypted bool {
+  default true
+}
+
+param break_glass bool {
+  default false
+  description "true when the caller invokes the emergency path"
+}
+
+param lockdown bool {
+  default false
+}
+
+param at string {
+  description "decision time as RFC 3339; defaults to the engine clock"
+}
+
+request "read-chart" {
+  tenant context("tenant")
+  subject {
+    id context("user")
+  }
+  action context("action")
+  resource {
+    type "patient_record"
+    id context("patient")
+  }
+  env {
+    purpose "${context.purpose}"
+    break_glass context.bool("break_glass")
+    lockdown context.bool("lockdown")
+    time context("at")
+  }
+  facts {
+    device {
+      posture context("device_posture")
+      disk_encrypted context.bool("disk_encrypted")
+    }
+    session {
+      id context("session")
+    }
+  }
+}

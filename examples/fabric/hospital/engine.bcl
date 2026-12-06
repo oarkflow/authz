@@ -1,0 +1,111 @@
+# Engine configuration, fact sources, reusable obligations, roles and tenants.
+# Everything in this deployment is BCL: policies, config, data, requests and the
+# results the engine prints.
+
+param clock string {
+  default "2026-12-07T14:05:00Z"
+  description "fixed decision clock; remove the clock line to use wall time"
+}
+
+param max_lease string {
+  default "10m"
+}
+
+engine "hospital" {
+  combine deny_overrides        # across policies: an explicit deny anywhere wins
+  on_indeterminate deny         # an unreadable deny clause fails closed
+  parallel true                 # evaluate a policy's rules concurrently
+  counterfactuals true          # explain how a non-allow could become an allow
+  max_counterfactuals 4
+  types strict                  # a condition reading an undeclared field is a load error
+  max_lease context("max_lease")
+  clock context("clock")        # fixed clock so the example is reproducible
+}
+
+# --- tenants ---------------------------------------------------------------
+
+tenant "health-system" {}
+
+tenant "hospital-a" {
+  parent "health-system"
+}
+
+# --- fact sources: where facts come from and how fresh they must be ---------
+# `key` says which entity a fact is about; `max_age` is the staleness bound.
+
+fact_source "hr-api" {
+  kind store
+  provides ["subject.shift", "subject.status"]
+  key "subject.id"
+  max_age "24h"
+}
+
+fact_source "risk-svc" {
+  kind store
+  provides ["session.risk"]
+  key "session.id"
+  max_age "5m"
+}
+
+fact_source "consent-svc" {
+  kind store
+  provides ["consent"]
+  key "resource.patient"
+}
+
+# --- roles ------------------------------------------------------------------
+
+role "nurse" {
+  permits ["read:patient_record"]
+}
+
+role "physician" {
+  permits ["read:patient_record", "write:patient_record"]
+}
+
+role "chief" {
+  inherits ["physician"]
+}
+
+# --- obligations: what the enforcement point must do for an allow to hold ---
+
+obligation "audit_full" {
+  type audit
+  level "full"
+}
+
+obligation "watermark" {
+  type watermark
+  label "PHI - do not forward"
+}
+
+obligation "mask_psych" {
+  type mask
+  fields ["psych_notes", "diagnosis_detail"]
+}
+
+obligation "mask_ssn" {
+  type mask
+  fields ["ssn", "insurance_id"]
+}
+
+obligation "require_mfa" {
+  type step_up
+  method "mfa"
+  max_age "5m"
+}
+
+obligation "notify_privacy" {
+  type notify
+  team "privacy-office"
+}
+
+obligation "review_24h" {
+  type review_within
+  within "24h"
+}
+
+obligation "open_approval_request" {
+  type approval_request
+  roles ["charge_nurse", "on_call_attending"]
+}

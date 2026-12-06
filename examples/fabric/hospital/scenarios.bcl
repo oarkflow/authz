@@ -1,0 +1,490 @@
+# Scenarios are self-checking examples: a request (optionally against an overlay
+# of changed facts) and what the engine must answer. Run them with
+#   go run ./cmd/fabric test examples/fabric/hospital
+#
+# They read the same inputs as the request templates (tenant, purpose, ...), so
+# `-set purpose=payment` re-runs the whole suite for another purpose of use.
+
+scenario "treating physician reads a general chart" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect allow
+    policy "phi-read"
+    clause "standard"
+    obligations ["audit_full", "watermark"]
+    no_obligations ["mask_psych", "mask_ssn"]
+    lease true
+  }
+}
+
+scenario "a psych chart adds masking" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "9001" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect allow
+    clause "standard"
+    obligations ["audit_full", "watermark", "mask_psych"]
+  }
+}
+
+scenario "suspended physician is denied outright" {
+  request {
+    tenant context("tenant")
+    subject { id "u:lee" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect deny
+    clause "hard-stop"
+    blocked true
+    reason_contains "suspended"
+    lease false
+  }
+}
+
+scenario "physician outside the care team is blocked and told why" {
+  request {
+    tenant context("tenant")
+    subject { id "u:patel" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  overlay {
+    # drop the half-finished approval so the only route is the care team
+    revoke_approvals ["ap-1"]
+  }
+  expect {
+    effect deny
+    needs ["treating", "emergency"]
+  }
+}
+
+scenario "break-glass with one approver is pending" {
+  request {
+    tenant context("tenant")
+    subject { id "u:patel" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect pending
+    clause "break-glass"
+    obligations ["open_approval_request"]
+    needs ["emergency"]
+  }
+}
+
+scenario "invoking break-glass opens an approval request" {
+  request {
+    tenant context("tenant")
+    subject { id "u:ortiz" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env {
+      purpose context("purpose")
+      break_glass true
+    }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect pending
+    clause "break-glass"
+    obligations ["open_approval_request"]
+  }
+}
+
+scenario "break-glass with a quorum of two is allowed, with heavy obligations" {
+  request {
+    tenant context("tenant")
+    subject { id "u:patel" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  overlay {
+    approval "ap-2" {
+      requester "u:patel"
+      action "read"
+      resource "patient_record:8841"
+      approver "u:ortiz"
+      role "on_call_attending"
+      granted 2026-12-07T13:58:00Z
+    }
+  }
+  expect {
+    effect allow
+    clause "break-glass"
+    obligations ["notify_privacy", "review_24h", "mask_ssn", "audit_full"]
+    no_obligations ["open_approval_request"]
+  }
+}
+
+scenario "approvals expire after their ttl" {
+  request {
+    tenant context("tenant")
+    subject { id "u:patel" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env {
+      purpose context("purpose")
+      time 2026-12-07T14:45:00Z
+    }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  overlay {
+    approval "ap-2" {
+      requester "u:patel"
+      action "read"
+      resource "patient_record:8841"
+      approver "u:ortiz"
+      role "on_call_attending"
+      granted 2026-12-07T13:58:00Z
+    }
+  }
+  expect {
+    effect deny
+    needs ["emergency"]
+  }
+}
+
+scenario "no consent on record" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "5555" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect deny
+    needs ["has-consent"]
+  }
+}
+
+scenario "withdrawn consent" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "6006" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect deny
+    needs ["has-consent"]
+  }
+}
+
+scenario "wrong purpose" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "9001" }
+    env { purpose "marketing" }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect deny
+    needs ["has-consent"]
+  }
+}
+
+scenario "elevated risk asks for step-up instead of denying" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-88" }
+    }
+  }
+  expect {
+    effect challenge
+    clause "standard"
+    obligations ["require_mfa", "audit_full"]
+    needs ["risk"]
+  }
+}
+
+scenario "high risk is denied" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-99" }
+    }
+  }
+  expect {
+    effect deny
+    needs ["risk"]
+  }
+}
+
+scenario "a stale risk reading fails closed" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-stale" }
+    }
+  }
+  expect {
+    effect deny
+    reason_contains "risk"
+  }
+}
+
+scenario "a low-confidence reading fails closed" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-fuzzy" }
+    }
+  }
+  expect {
+    effect deny
+    reason_contains "low-confidence"
+  }
+}
+
+scenario "quota exhausted" {
+  request {
+    tenant context("tenant")
+    subject { id "u:kim" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect deny
+    needs ["quota"]
+  }
+}
+
+scenario "off shift on a weekend" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env {
+      purpose context("purpose")
+      time 2026-12-05T14:05:00Z
+    }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect deny
+    needs ["on-shift"]
+  }
+}
+
+scenario "unmanaged device" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "byod" disk_encrypted false }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect deny
+    needs ["device-ok"]
+  }
+}
+
+scenario "removing the care-team edge removes access" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  overlay {
+    edge_remove "drop-cardio-8841" {
+      from "team:cardio"
+      rel treats
+      to "p:8841"
+    }
+  }
+  expect {
+    effect deny
+    needs ["treating"]
+  }
+}
+
+scenario "system lockdown at the parent tenant overrides everything" {
+  request {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env {
+      purpose context("purpose")
+      lockdown true
+    }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    effect deny
+    policy "system-lockdown"
+    clause "freeze"
+  }
+}
+
+# --- reverse query -------------------------------------------------------------
+
+scenario "who can read chart 8841 right now" {
+  who_can {
+    tenant context("tenant")
+    subject "x"
+    action "read"
+    resource { type "patient_record" id "8841" }
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    # rao is allowed; patel is pending a second approval
+    subjects ["u:patel", "u:rao"]
+  }
+}
+
+# --- list filtering: partial evaluation ---------------------------------------
+
+scenario "which charts may rao list" {
+  filter {
+    tenant context("tenant")
+    subject { id "u:rao" }
+    action "read"
+    resource_type "patient_record"
+    env { purpose context("purpose") }
+    columns {
+      resource__patient "patient_id"
+    }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    complete true
+    sql_contains "patient_id IN"
+    # reachable via the care team AND consented: 5555 has no consent, 6006
+    # withdrew it, 7007 belongs to another team
+    args ["p:8841", "p:9001"]
+    args_absent ["p:5555", "p:6006", "p:7007"]
+  }
+}
+
+scenario "a suspended user lists nothing" {
+  filter {
+    tenant context("tenant")
+    subject { id "u:lee" }
+    action "read"
+    resource_type "patient_record"
+    env { purpose context("purpose") }
+    facts {
+      device { posture "managed" disk_encrypted true }
+      session { id "s-77" }
+    }
+  }
+  expect {
+    complete true
+    predicate "FALSE"
+  }
+}

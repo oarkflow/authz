@@ -1,0 +1,32 @@
+subject "u:ann" {
+  attrs {
+    quota_kb 100
+  }
+}
+
+resource "upload:report-7" {
+  attrs {
+    filename "report-7.pdf"
+    size_kb 40
+    attachments_kb 30
+    tags ["finance"]
+  }
+}
+
+resource "upload:big" {
+  attrs {
+    filename "report-8.pdf"
+    size_kb 90
+    attachments_kb 30
+    tags ["finance"]
+  }
+}
+
+resource "upload:wrong-name" {
+  attrs {
+    filename "notes.pdf"
+    size_kb 1
+    attachments_kb 1
+    tags []
+  }
+}

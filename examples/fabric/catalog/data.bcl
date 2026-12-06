@@ -1,0 +1,35 @@
+subject "u:ann" {
+  attrs {
+    interests ["books", "music"]
+    budget 100
+    country "NP"
+  }
+}
+
+subject "u:bob" {
+  attrs {
+    interests ["games"]
+    budget 20
+    country "US"
+  }
+}
+
+resource "product:p1" {
+  attrs {
+    title "Paperback"
+    tags ["books", "fiction"]
+    price 12
+    created 2026-12-01T09:00:00Z
+    region "NP"
+  }
+}
+
+resource "product:p2" {
+  attrs {
+    title "Console"
+    tags ["games"]
+    price 400
+    created 2026-12-02T09:00:00Z
+    region "US"
+  }
+}
